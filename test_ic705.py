@@ -1,0 +1,241 @@
+"""Tests against a pretend radio on a pseudo-terminal. No hardware needed.
+
+    python3 -m unittest
+"""
+
+import contextlib
+import io
+import json
+import os
+import tempfile
+import threading
+import unittest
+
+import civ
+import ic705
+
+
+class FakeRadio(threading.Thread):
+    """Answers CI-V the way the IC-705 does, including echoing what it is sent."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.master, self.slave = os.openpty()   # slave kept open so the pty stays alive
+        self.path = os.ttyname(self.slave)
+        self.transmitting = False
+        self.keyed = []          # text given to the keyer
+        self.tx_log = []         # (event, power level at the time)
+        self.store = {           # command prefix -> value, read and written alike
+            "03": civ.freq_bytes(7030000), "04": b"\x03\x01",
+            "2500": civ.freq_bytes(7030000), "2501": civ.freq_bytes(14074000),
+            "2600": b"\x03\x00\x01", "2601": b"\x01\x01\x02",
+            "0f": b"\x00", "11": b"\x00", "1a06": b"\x00\x00",
+            "140a": civ.bcd(255, 2), "140c": civ.bcd(85, 2), "1401": civ.bcd(40, 2),
+            "1402": civ.bcd(255, 2), "1403": civ.bcd(0, 2),
+            "1602": b"\x00", "1612": b"\x02", "1622": b"\x00", "1640": b"\x00", "1647": b"\x00",
+            "1502": civ.bcd(60, 2), "1511": civ.bcd(100, 2), "1512": civ.bcd(10, 2),
+            "1513": civ.bcd(5, 2), "1514": civ.bcd(0, 2), "1515": civ.bcd(190, 2), "1516": civ.bcd(30, 2),
+            "2710": b"\x01",
+            "1a050001": b"\x01", "1a050002": b"\x00\x50", "1a050003": b"\x00",
+            "1a050004": bytes.fromhex("20200101"),   # the calendar, not set
+            "1a050005": bytes.fromhex("0022"),       # the time of day
+        }
+        self.ticking = "1a050003"  # a setting that changes by itself, like a clock
+        self.start()
+
+    def run(self):
+        buf = b""
+        while True:
+            try:
+                buf += os.read(self.master, 4096)
+            except OSError:
+                return
+            frames, buf = civ.split_frames(buf)
+            for f in frames:
+                os.write(self.master, civ.frame(f.data, f.dst, f.src))  # echo back
+                for reply in self.answer(f.data):
+                    os.write(self.master, civ.frame(reply, civ.CTRL_ADDR, civ.RADIO_ADDR))
+
+    def answer(self, p):
+        ok, ng = [bytes([civ.OK])], [bytes([civ.NG])]
+        h = p.hex()
+        if h == "1900":
+            return [p + b"\xa4"]
+        if h == "1c00":
+            return [p + bytes([self.transmitting])]
+        if h.startswith("1c00"):
+            self.transmitting = bool(p[2])
+            self.tx_log.append(("ptt", p[2], civ.unbcd(self.store["140a"])))
+            return ok
+        if p[0] == 0x17:
+            if p[1:] == b"\xff":
+                self.transmitting = False
+            else:
+                self.keyed.append(p[1:].decode())
+                self.transmitting = self.store["1647"] != b"\x00"
+                self.tx_log.append(("cw", p[1:].decode(), civ.unbcd(self.store["140a"])))
+            return ok
+        if p[0] == 0x05:
+            self.store["03"] = self.store["2500"] = p[1:]
+            return ok
+        if p[0] == 0x06:
+            self.store["04"] = p[1:]
+            return ok
+        if h == "271101":
+            sweep = [bytes.fromhex("2700" "00" "01" "02" "01") + civ.freq_bytes(7000000)
+                     + civ.freq_bytes(7100000) + b"\x00",
+                     bytes.fromhex("2700" "00" "02" "02") + bytes([10] * 20 + [120] + [10] * 20)]
+            return ok + sweep * 3
+        if h == "271100":
+            return ok
+        for n in range(len(h), 0, -2):
+            key = h[:n]
+            if key in self.store:
+                if key == h:
+                    if key == self.ticking:
+                        self.store[key] = bytes([(self.store[key][0] + 1) % 100])
+                    return [p + self.store[key]]
+                if key.startswith("15"):
+                    return ng
+                self.store[key] = p[n // 2:]
+                return ok
+        return ng
+
+
+class Harness(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeRadio()
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["IC705_PORT"] = self.fake.path
+        os.environ["IC705_PRESETS"] = self.tmp.name
+        os.environ["IC705_CONFIG"] = os.path.join(self.tmp.name, "none.toml")
+
+    def tearDown(self):
+        os.close(self.fake.slave)
+        os.close(self.fake.master)
+        self.tmp.cleanup()
+
+    def run_cli(self, *argv):
+        """Return (output, exit message or None)."""
+        out, err = io.StringIO(), None
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                ic705.main(list(argv))
+            except SystemExit as e:
+                err = e.code
+        return out.getvalue(), err
+
+    def test_frames(self):
+        self.assertEqual(civ.freq_bytes(145500000).hex(), "0000504501")
+        self.assertEqual(civ.bytes_freq(bytes.fromhex("0000504501")), 145500000)
+        frames, rest = civ.split_frames(bytes.fromhex("fefee0a4fbfd" "fefe00a400"))
+        self.assertEqual(frames, [civ.Frame(0xE0, 0xA4, b"\xfb")])
+        self.assertEqual(rest.hex(), "fefe00a400")
+
+    def test_parse_freq(self):
+        for text, hz in (("14074000", 14074000), ("7030k", 7030000), ("14.074M", 14074000), ("7.03", 7030000)):
+            self.assertEqual(ic705.parse_freq(text), hz)
+
+    def test_freq_and_mode(self):
+        self.assertEqual(self.run_cli("freq")[0].strip(), "7.030000 MHz")
+        self.assertEqual(self.run_cli("freq", "14.060M")[0].strip(), "14.060000 MHz")
+        self.assertEqual(self.run_cli("mode", "usb", "--filter", "2", "--data")[0].strip(), "USB-D filter 2")
+
+    def test_status_and_set(self):
+        out, err = self.run_cli("status", "--json")
+        self.assertIsNone(err)
+        self.assertEqual(json.loads(out)["freq_hz"], 7030000)
+        self.assertIn("20 wpm", self.run_cli("set", "key-speed", "20wpm")[0])
+        self.assertIn("50%", self.run_cli("set", "af", "50%")[0])
+        self.assertIn("S4", self.run_cli("meter", "s")[0])
+
+    def test_raw_never_transmits(self):
+        for words in (["1c", "00", "01"], ["17", "41"], ["1c", "01", "02"]):
+            self.assertIn("does not transmit", self.run_cli("raw", *words)[1])
+        self.assertEqual(self.fake.tx_log, [])
+        self.assertEqual(self.run_cli("raw", "19", "00")[0].strip(), "a4")
+
+    def test_preset_round_trip(self):
+        out, err = self.run_cli("preset", "save", "home", "--menu-max", "5")
+        self.assertIsNone(err, out)
+        with open(os.path.join(self.tmp.name, "home.json")) as f:
+            saved = json.load(f)
+        self.assertIn(self.fake.ticking, saved["skip"])
+        self.assertIn("1a050004", saved["skip"])
+        self.assertIn("1a050005", saved["skip"])
+        self.assertIn("Already matches", self.run_cli("preset", "restore", "home")[0])
+        # mess the radio up: frequency, a level, a function, a menu item
+        self.run_cli("freq", "3.5M")
+        self.run_cli("set", "af", "90%")
+        self.run_cli("set", "nb", "on")
+        self.run_cli("raw", "1a", "05", "00", "02", "00", "99")
+        out, _ = self.run_cli("preset", "diff", "home")
+        self.assertIn("4 setting(s) differ", out)
+        out, _ = self.run_cli("preset", "restore", "home", "--dry-run")
+        self.assertIn("would be written", out)
+        self.assertEqual(self.fake.store["1a050002"].hex(), "0099")
+        out, err = self.run_cli("preset", "restore", "home")
+        self.assertIsNone(err, out)
+        self.assertIn("Restored 4 of 4", out)
+        self.assertEqual(self.fake.store["2500"], civ.freq_bytes(7030000))
+        self.assertEqual(self.fake.store["1a050002"].hex(), "0050")
+        self.assertEqual(self.fake.store["1622"], b"\x00")
+
+    def test_scope(self):
+        out, err = self.run_cli("scope", "--seconds", "0.5")
+        self.assertIsNone(err, out)
+        self.assertIn("3 sweeps of 41 points", out)
+        self.assertIn("7.000000 MHz |", out)          # fixed mode: lower and upper edge
+        self.assertIn("| 7.100000 MHz", out)
+        self.assertIn("7.050000 MHz   120.0", out)    # the one strong signal, mid-span
+
+    def test_sweep_restores_frequency(self):
+        out, err = self.run_cli("sweep", "7.000M", "7.010M", "--step", "1k", "--dwell", "0")
+        self.assertIsNone(err, out)
+        self.assertEqual(self.fake.store["03"], civ.freq_bytes(7030000))
+
+    def test_cw_refuses_without_tx(self):
+        _, err = self.run_cli("cw", "CQ")
+        self.assertIn("--tx", err)
+        self.assertEqual(self.fake.tx_log, [])
+
+    def test_cw_sidetone_does_not_transmit(self):
+        self.fake.store["1647"] = b"\x01"   # break-in was on
+        out, err = self.run_cli("cw", "e e", "--sidetone", "--wpm", "40")
+        self.assertIsNone(err, out)
+        self.assertEqual(self.fake.keyed, ["E E"])
+        self.assertFalse(self.fake.transmitting)
+        self.assertEqual(self.fake.store["1647"], b"\x01")   # put back
+
+    def test_cw_tx_caps_power_and_ends_in_receive(self):
+        out, err = self.run_cli("cw", "TEST", "--tx", "--wpm", "40")
+        self.assertIsNone(err, out)
+        self.assertIn("Back in receive", out)
+        event, text, power = self.fake.tx_log[0]
+        self.assertEqual((event, text), ("cw", "TEST"))
+        self.assertLessEqual(power, 26)                       # 10% of 255
+        self.assertFalse(self.fake.transmitting)
+        self.assertEqual(civ.unbcd(self.fake.store["140a"]), 255)  # power put back
+        self.assertEqual(self.fake.store["1647"], b"\x00")         # break-in put back
+
+    def test_tx_limits(self):
+        self.assertIn("over the limit", self.run_cli("ptt", "--tx", "--seconds", "1", "--power", "50")[1])
+        self.assertIn("limit is", self.run_cli("ptt", "--tx", "--seconds", "600")[1])
+        self.assertIn("Refusing", self.run_cli("ptt", "--seconds", "1")[1])
+        self.assertEqual(self.fake.tx_log, [])
+
+    def test_ptt(self):
+        out, err = self.run_cli("ptt", "--tx", "--seconds", "0.5", "--power", "5")
+        self.assertIsNone(err, out)
+        self.assertEqual(self.fake.tx_log[0][:2], ("ptt", 1))
+        self.assertEqual(self.fake.tx_log[0][2], 12)          # 5% of 255
+        self.assertFalse(self.fake.transmitting)
+
+    def test_ptt_refuses_when_already_transmitting(self):
+        self.fake.transmitting = True
+        self.assertIn("already transmitting", self.run_cli("ptt", "--tx", "--seconds", "1")[1])
+        self.assertTrue(self.fake.transmitting)
+
+
+if __name__ == "__main__":
+    unittest.main()

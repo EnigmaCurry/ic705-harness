@@ -1,0 +1,4 @@
+*.wav
+*.csv
+__pycache__/
+ic705.toml

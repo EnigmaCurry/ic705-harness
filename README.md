@@ -1,0 +1,231 @@
+# ic705-harness
+
+Operate an Icom IC-705 from Linux over its USB cable: read and change
+settings, save and restore the whole radio state, record what it receives,
+look for signals, and transmit behind safeguards.
+
+Python 3.11+ standard library only. The harness speaks Icom's CI-V protocol
+straight to the radio's serial port (no Hamlib). Audio needs PipeWire.
+
+> Status: control, presets, audio, sweep and scope have been run against the
+> real IC-705. **Nothing has been transmitted yet**: `cw` and `ptt` are tested
+> only against a pretend radio. See "Confirmed on hardware" at the end.
+
+## Setup
+
+The radio shows up as two serial ports and a USB sound card. The harness finds
+them by name.
+
+Serial port permission (the ports belong to group `dialout`):
+
+```
+sudo setfacl -m u:$USER:rw /dev/serial/by-id/usb-Icom_Inc._IC-705*   # until unplugged
+```
+
+or, for good on NixOS, add `"dialout"` to `users.users.<you>.extraGroups`.
+
+On the radio (MENU > SET > Connectors):
+
+- CI-V > CI-V Address: A4h (the default).
+- CI-V > CI-V Transceive: ON if you want `monitor` to see the dial move.
+- CI-V > CI-V USB Echo Back: either setting works.
+- USB SEND/Keying: if USB SEND or USB Keying (CW) is set to DTR or RTS, any
+  program that opens the serial port can key the radio, because Linux raises
+  both lines on open. The harness drops them straight away, but that can still
+  be a click of a few milliseconds. It is safest to keep SEND/Keying on port
+  (B) and let the harness use port (A), or leave them OFF.
+
+Then:
+
+```
+./ic705.py info
+```
+
+## Commands
+
+```
+./ic705.py info                      how Linux sees the radio; does it answer
+./ic705.py status [--json]           frequency, mode, meters, main settings
+./ic705.py freq [14.074M]            read or set (14074000, 7030k, 14.074M, 14.074)
+./ic705.py mode [CW] [--filter 2] [--data|--no-data]
+./ic705.py params                    the settings get/set know by name
+./ic705.py get [NAME ...]            read settings
+./ic705.py set af 30%                change one (levels: 0-255 or N%; also 20wpm, 600hz)
+./ic705.py meter [s po swr ...] [--watch 10]
+./ic705.py monitor                   print changes made on the radio itself
+./ic705.py raw 19 00                 send CI-V bytes, print the answer (never transmits)
+
+./ic705.py clock [--set]             show the radio's clock; set it from this computer
+                                     (local time and UTC offset, on the minute)
+
+./ic705.py preset save NAME [--note TEXT]    store the whole radio state
+./ic705.py preset diff NAME                  what differs from it now
+./ic705.py preset restore NAME [--dry-run]   write back everything that differs
+./ic705.py preset list
+
+./ic705.py record out.wav --seconds 5 [--listen]
+./ic705.py listen                    receive audio on the computer's default output
+./ic705.py analyze out.wav
+
+./ic705.py sweep 7.000M 7.060M --step 500 [--csv f.csv]   S-meter by frequency
+./ic705.py scope [--seconds 2] [--csv f.csv]               the radio's spectrum scope
+
+./ic705.py cw "CQ TEST" --sidetone   Morse on the radio's speaker only, no RF
+./ic705.py cw "CQ TEST" --tx [--wpm 20] [--power 5]
+./ic705.py ptt --tx --seconds 3 [--play tone.wav] [--power 5]
+```
+
+`-v` before the command prints every CI-V byte sent and received.
+
+## Presets: the whole radio state
+
+`preset save` asks the radio for everything it will tell: both VFOs
+(frequency, mode, filter, data mode), split, tuning step, attenuator, every
+level (command 14) and function (command 16), RIT, tones, filter width, the
+keyer memories, the scope settings, and every numbered menu item (command 1A
+05, items 0000 to 0400 by default; `--menu-max` to go further). It does not
+need to know what a setting means: whatever answers is stored as raw bytes in
+`presets/NAME.json`, so it covers settings this program has no name for and
+survives firmware differences. A save takes a little while.
+
+`preset restore` reads the same things again, shows each one that differs, and
+writes the saved value back, menu items first, then frequency and mode, then
+the rest. It then reads everything once more and lists anything that did not
+take. `preset diff` (or `restore --dry-run`) only shows the differences, which
+is also a quick way to find out what you changed.
+
+Two kinds of menu item are saved but never written back, and are listed under
+`skip` in the file: ones whose value changed by itself during the save, and
+ones that hold today's date or the current time. This keeps a restore from
+setting the radio's clock back.
+
+What a preset cannot hold, because the radio does not offer it over CI-V this
+way:
+
+- Memory channels, call sign memories, D-STAR repeater lists, and anything
+  else that is a list rather than a setting.
+- Which VFO is A and which is B. The preset holds the *selected* and
+  *unselected* VFO. Restored after you swapped them, the same two frequencies
+  come back but under the other letters.
+- Whether the radio was in VFO or memory mode.
+- Settings that only show on the radio's own screen (display, sounds, Wi-Fi,
+  Bluetooth pairing) unless they happen to have a menu item number.
+
+For a backup of truly everything, also save the radio's own settings to its SD
+card (MENU > SET > SD Card > Save Setting). That is the complete copy; presets
+are the quick one you can restore without touching the radio.
+
+A good habit: `./ic705.py preset save home` once the radio is how you like it,
+and `./ic705.py preset save before-NAME` before any experiment.
+
+## Audio
+
+Over USB the radio is a sound card (a PCM2901 codec). `record` writes mono,
+48 kHz, 16-bit and prints the peak and RMS level and `~N Hz`: half the
+zero-crossing rate, which is the pitch when a single tone dominates (a CW
+signal) and a rough brightness measure otherwise.
+
+The level and what is sent (audio after the squelch, or the IF) are set on the
+radio: MENU > SET > Connectors > USB AF/IF Output.
+
+To decode CW from the radio with code-smore, give it the radio's sound device
+(`code-smore list-sound-devices`, then `code-smore receive --device NAME`), or
+record a WAV here and use `code-smore receive --file`.
+
+## Finding signals
+
+`sweep` steps the radio across a range, reading the S-meter at each step, and
+prints a strip chart and the strongest peaks. It works in any mode and needs
+nothing set up, but it retunes the radio while it runs (the original frequency
+is put back at the end, even on Ctrl-C).
+
+`scope` reads the radio's own spectrum scope, which is far quicker and does
+not retune, but shows only the span the scope is set to. It switches the
+scope's CI-V output on, collects sweeps, and switches it off again.
+
+## Transmitting
+
+Nothing transmits unless the command line has `--tx`. With it:
+
+- RF power is set to at most `max_power_pct` (default 10%) for the
+  transmission and put back afterwards. `--power N` picks a value under that
+  limit; a higher one is refused.
+- A transmission longer than `max_seconds` (default 30) is refused before it
+  starts.
+- `ptt` reads power, SWR and ALC while keyed and stops if SWR passes
+  `max_swr` (default 3.0).
+- Leaving the command for any reason (finished, error, Ctrl-C, `kill`) sends
+  "stop keying" and "PTT off", then asks the radio whether it is receiving,
+  and says so. If it cannot confirm, it says that loudly instead.
+- A second process watches the first. If the harness is killed outright or
+  overruns its time, the watcher unkeys the radio.
+- `raw` refuses the CI-V commands that transmit.
+
+The limits live in `ic705.toml` (not in git), next to `ic705.py`:
+
+```toml
+# port = "/dev/ttyACM1"       # default: found by USB name
+# address = 0xA4
+# audio_source = "..."        # PipeWire node names, if not found automatically
+# audio_sink = "..."
+
+[tx]
+max_power_pct = 10
+max_seconds = 30
+max_swr = 3.0
+```
+
+The last line of defence is the radio's own Time-Out Timer (MENU > SET >
+Function > Time-Out Timer). Set it.
+
+`cw` uses the radio's built-in keyer (CI-V command 17), so timing is the
+radio's, at the radio's KEY SPEED (`--wpm` changes it). The radio must already
+be in CW. If break-in is off it is switched to semi break-in for the
+transmission and put back. `cw --sidetone` does the opposite: it switches
+break-in off, checks that it is off, and keys, so the radio sounds the Morse
+without sending anything; if the radio goes to transmit anyway it stops.
+
+`ptt --play FILE.wav` keys the radio and plays the file into its USB audio
+input. The radio modulates from USB audio in data mode (`mode --data`) by
+default, and from the microphone otherwise (MENU > SET > Connectors > MOD
+Input).
+
+## Tests
+
+```
+python3 -m unittest
+```
+
+`test_ic705.py` runs the real command line against a pretend radio on a
+pseudo-terminal, including preset save/mess-up/restore and the transmit
+safeguards. No hardware is touched.
+
+## Confirmed on hardware
+
+Measured on this IC-705 on 2026-12-26:
+
+- It answers at address A4h. Commands 03/05, 04/06, 0F, 10, 11, 14, 15, 16,
+  1A 02/03/04/05/06, 1B, 1C 00 (read), 21, 25, 26 and 27 work in the form used
+  here.
+- `preset save` finds 436 settings (menu items 0001 to 0385) in about 3
+  seconds. Changing the frequency, AF level and noise blanker and then
+  restoring put all three back, and `preset diff` then showed no differences.
+- Menu item 0165 is the date and 0166 the time (HHMM). Both are skipped on
+  restore. Item 0170 is the UTC offset (hours, minutes, 00 for + or 01 for -).
+  `clock --set` writes all three.
+- The scope sends 475 points per sweep in 11 parts, laid out as `scope`
+  expects. In centre mode the header gives the centre and the half-span.
+- `sweep` retunes and puts the frequency back.
+
+Not yet confirmed:
+
+- Everything that transmits: `cw --tx`, `ptt --tx`, the power cap as seen on
+  the radio's own meter, and the watchdog against the real radio.
+- That `cw --sidetone` is silent on the air. It is checked at run time by
+  asking the radio whether it is transmitting, but has not been run.
+- Restoring a menu item (1A 05). Writing an item's own value back was
+  accepted; no item has yet been changed and restored. Look over the first
+  `restore --dry-run` that lists menu items before letting it write.
+- The scope with signals on it: the band was empty, so every point read 0.
+- The meter scales (S-units, percent power, SWR, volts) are Icom's published
+  points with straight lines between them.
