@@ -37,7 +37,8 @@ decoder = "code-smore receive --device pipewire --wpm 20 --tone 600 --threshold 
 # (`ic705.py stream --wav`). false: the decoder opens the audio itself.
 decoder_stdin = false
 
-# Copied text is posted once nothing new has arrived for this many seconds.
+# Copied text is posted once the signal has stopped and the decoder has
+# printed nothing new for this many seconds, so one transmission is one message.
 quiet_seconds = 3.0
 
 # A decoder makes letters out of band noise (lone E's, S's and T's). With the

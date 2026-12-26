@@ -649,7 +649,7 @@ class FakeHomeserver:
 
     def __init__(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        self.said, self.incoming, self.batch = [], [], 0
+        self.said, self.incoming, self.batch, self.edits = [], [], 0, []
         home = self
 
         class H(BaseHTTPRequestHandler):
@@ -689,8 +689,12 @@ class FakeHomeserver:
                 self.reply(200, {"room_id": "!r:test"})
 
             def do_PUT(self):
-                home.said.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["body"])
-                self.reply(200, {"event_id": "$x"})
+                content = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if "m.new_content" in content:      # an edit: what the message says now, and which message
+                    home.edits.append(content["m.relates_to"]["event_id"])
+                    content = content["m.new_content"]
+                home.said.append(content["body"])
+                self.reply(200, {"event_id": f"${len(home.said)}"})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.server.daemon_threads = True
@@ -747,6 +751,17 @@ class MatrixBridge(unittest.TestCase):
         self.said(lambda s: sum("switched off (transmit = false" in x for x in s) == 2)
         self.assertEqual(self.fake.keyed, [])
         self.assertEqual(self.fake.tx_log, [])
+
+    def test_sidetone_works_with_transmit_off_and_never_transmits(self):
+        self.start(transmit=False)
+        self.home.incoming.append(("@stranger:test", "!sidetone test"))
+        self.said(lambda s: any("Only an operator" in x for x in s))
+        self.home.incoming.append(("@op:test", "!sidetone test"))
+        self.said(lambda s: any(x.startswith("Sounded, not transmitted.") for x in s))
+        self.assertEqual("".join(self.fake.keyed), "TEST")
+        self.assertTrue(any("Sidetone only" in x for x in self.home.said))
+        self.assertFalse(any(x.startswith("TX on") or "\nTX on" in x for x in self.home.said))
+        self.assertFalse(self.fake.transmitting)
 
     def test_only_operators_transmit_and_chat_is_left_alone(self):
         self.start(transmit=True)
@@ -817,8 +832,13 @@ class MatrixBridge(unittest.TestCase):
             self.start(decoder=f"{sys.executable} {script}", signal_gate=True, gate_seconds=1.0)
             time.sleep(3)                       # the detector learns the noise; E's keep coming and are dropped
             self.assertFalse(any("Received CW" in x for x in self.home.said), self.home.said)
-            open(flag, "w").close()
-            self.said(lambda s: any("Received CW" in x and "CQ DE W1AW" in x for x in s))
+            open(flag, "w").close()                 # a signal starts: one message, filled in as it goes
+            self.said(lambda s: any(x.startswith("Receiving CW (7.030): `CQ DE W1AW") and x.endswith("…") for x in s))
+            first = next(i for i, x in enumerate(self.home.said) if x.startswith("Receiving CW")) + 1
+            os.remove(flag)                         # the signal stops: the same message is finished
+            self.said(lambda s: any(x.startswith("Received CW (7.030): `CQ DE W1AW") for x in s))
+            self.assertEqual(set(self.home.edits), {f"${first}"})       # every update edited that one message
+            self.assertEqual(sum(x.startswith("Received CW") for x in self.home.said), 1)
             self.assertFalse(any("`E" in x for x in self.home.said), self.home.said)
         finally:
             ic705.audio_source = real

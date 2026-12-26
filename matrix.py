@@ -38,7 +38,7 @@ DEFAULTS = {
     "wpm": 0,               # 0: the radio's own key speed
     "decoder": "",          # command that prints the text it copies, one line at a time
     "decoder_stdin": False,  # feed the decoder the radio's audio (`ic705.py stream --wav`) on standard input
-    "quiet_seconds": 3.0,   # post copied text after this long with nothing new
+    "quiet_seconds": 3.0,   # post copied text once the signal and the decoder have both been quiet this long
     "radio_notices": True,  # say in the room when the radio is switched off, unplugged, or back
     "signal_gate": True,    # only post copy that came while there was a signal over the noise
     "gate_db": 6.0,         # how far over the noise counts as a signal
@@ -47,6 +47,7 @@ DEFAULTS = {
 HELP = """\
 I copy the CW the radio hears into this room. Commands:
 !tx TEXT   send TEXT as CW (operators only, and only if transmit = true in matrix.toml)
+!sidetone TEXT   sound TEXT on the radio without transmitting (operators only; works with transmit off)
 !stop      stop sending now
 !status    the radio's frequency, mode and meter
 !help      this
@@ -113,13 +114,17 @@ class Matrix:
         except MatrixError:
             return False
 
-    def say(self, room_id, text, notice=False, html=None):
+    def say(self, room_id, text, notice=False, html=None, edit=None):
+        """Post a message, or with `edit` (a message's id) replace that message. Returns the id."""
         self.txn += 1
         content = {"msgtype": "m.notice" if notice else "m.text", "body": text}
         if html:
             content.update(format="org.matrix.custom.html", formatted_body=html)
-        self.call("PUT", f"/rooms/{urllib.parse.quote(room_id, safe='')}/send/m.room.message/"
-                         f"ic705-{os.getpid()}-{int(time.time())}-{self.txn}", content)
+        if edit:
+            content = {**content, "body": "* " + text, "m.new_content": dict(content),
+                       "m.relates_to": {"rel_type": "m.replace", "event_id": edit}}
+        return self.call("PUT", f"/rooms/{urllib.parse.quote(room_id, safe='')}/send/m.room.message/"
+                                f"ic705-{os.getpid()}-{int(time.time())}-{self.txn}", content).get("event_id")
 
     def sync(self, since, room_id, timeout_ms=25000):
         """Returns (next token, [(sender, text), ...]) for new text messages in the room."""
@@ -159,6 +164,7 @@ class Bridge:
         self.states = {}                # what the room was last told about the decoder and the radio
         self.tuned_cache = (-1e9, None)
         self.last_signal = -1e9         # when the audio last had a signal in it
+        self.listening = False          # the signal detector is running
         self.stopping = threading.Event()
 
     # -- the room ---------------------------------------------------------
@@ -203,7 +209,14 @@ class Bridge:
             elif not rest:
                 self.say("!tx TEXT sends TEXT as CW.")
             else:
-                self.outbox.put(rest)
+                self.outbox.put(("--tx", rest))
+        elif word == "sidetone":
+            if not operator:
+                self.say("Only an operator can do that.")
+            elif not rest:
+                self.say("!sidetone TEXT sounds TEXT on the radio without transmitting.")
+            else:
+                self.outbox.put(("--sidetone", rest))
 
     # -- transmit ---------------------------------------------------------
 
@@ -217,18 +230,20 @@ class Bridge:
     def sender(self):
         while not self.stopping.is_set():
             try:
-                text = self.outbox.get(timeout=0.5)
+                how, text = self.outbox.get(timeout=0.5)
             except queue.Empty:
                 continue
-            cmd = [*self.ic705, "cw", text, "--tx"]
+            cmd = [*self.ic705, "cw", text, how]
             if self.cfg["wpm"]:
                 cmd += ["--wpm", str(self.cfg["wpm"])]
-            self.sent_until = float("inf")
+            if how == "--tx":
+                self.sent_until = float("inf")      # do not copy our own transmission back into the room
             self.sending = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             out = self.sending.communicate()[0].strip()
             code, self.sending = self.sending.returncode, None
-            self.sent_until = time.monotonic() + 1.5
-            self.say(("Sent. " if code == 0 else "NOT sent. ") + out)
+            if how == "--tx":
+                self.sent_until = time.monotonic() + 1.5
+            self.say((("Sent. " if how == "--tx" else "Sounded, not transmitted. ") if code == 0 else "NOT sent. ") + out)
 
     # -- receive ----------------------------------------------------------
 
@@ -300,11 +315,13 @@ class Bridge:
                     chunk = proc.stdout.read(ic705.BLOCK * 2)
                     if len(chunk) < ic705.BLOCK * 2:
                         break
+                    self.listening = True
                     if detector.feed(chunk)[0]:
                         self.last_signal = time.monotonic()
             except (SystemExit, OSError):
                 pass                        # the radio's sound card is not there
             finally:
+                self.listening = False
                 if proc:
                     proc.terminate()
                     proc.wait()
@@ -331,8 +348,13 @@ class Bridge:
             self.stopping.wait(10)
 
     def poster(self):
-        """Gather what the decoder copies and post it when it goes quiet."""
-        lines, last = [], 0
+        """Post what the decoder copies. With the signal detector running, a message appears when a
+        signal starts ("Receiving CW ..."), is filled in as the copy arrives, and is finished when
+        the signal stops ("Received CW ..."): one transmission, one message. Without it, the copy
+        is posted once the decoder goes quiet."""
+        lines, last = [], 0.0
+        event = shown = None            # the message being filled in, and the text it shows
+        since = None                    # when the present signal started
         while not self.stopping.is_set():
             try:
                 text = clean_copy(self.copied.get(timeout=0.25))
@@ -341,16 +363,41 @@ class Bridge:
                     last = time.monotonic()
             except queue.Empty:
                 pass
-            if lines and (time.monotonic() - last >= self.cfg["quiet_seconds"] or sum(map(len, lines)) > 400):
-                self.say_copy(" ".join(lines))
-                lines = []
+            now = time.monotonic()
+            signal_on = (self.listening and now >= self.sent_until
+                         and now - self.last_signal < self.cfg["quiet_seconds"])
+            since = (since or now) if signal_on else None
+            text = " ".join(lines)
+            if self.listening and event is None and (lines or (since and now - since >= 2)):
+                event = self.say_copy("Receiving", text, more=True)       # a click or a blip does not get a message
+                shown = text
+            elif event and text != shown:
+                self.say_copy("Receiving", text, more=True, edit=event)
+                shown = text
+            if not (lines or event) or (signal_on and len(text) <= 400):
+                continue
+            if now - last >= self.cfg["quiet_seconds"] or len(text) > 400:
+                self.say_copy("Received", text, edit=event)
+                lines, event, shown = [], None, None
 
-    def say_copy(self, text):
+    def say_copy(self, word, text, more=False, edit=None):
         """Copied CW, labelled as such so it cannot be taken for anything else said in the room:
-        Received CW (144.060): `CQ CQ CQ TEST`"""
+        Received CW (144.060): `CQ CQ CQ TEST`. Returns the message's id, for editing it later."""
         text = text.replace("`", "'")
-        label = f"Received CW ({self.tuned()})" if self.tuned() else "Received CW"
-        self.say(f"{label}: `{text}`", notice=False, html=f"{label}: <code>{html.escape(text)}</code>")
+        where = f" ({self.tuned()})" if self.tuned() else ""
+        if text:
+            plain = f"{word} CW{where}: `{text}`" + (" …" if more else "")
+            rich = f"{word} CW{where}: <code>{html.escape(text)}</code>" + (" …" if more else "")
+        elif more:
+            plain = rich = f"{word} CW{where} …"
+        else:
+            plain = rich = f"A signal{' on ' + self.tuned() if self.tuned() else ''}, nothing copied."
+        print(plain, flush=True)
+        try:
+            return self.matrix.say(self.room, plain, False, rich, edit)
+        except MatrixError as e:
+            print(f"Could not post to the room: {e}", file=sys.stderr)
+            return None
 
     def tuned(self):
         """Where the radio is tuned, in MHz, as "144.060"; asked at most every 15 seconds."""
