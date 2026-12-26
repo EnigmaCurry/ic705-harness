@@ -1,0 +1,10 @@
+#!/bin/sh
+# Build the image afresh from what is on GitHub now (the harness and
+# code-smore), then restart the service if it is installed.
+set -e
+podman build --no-cache --pull=newer -t localhost/ic705-harness:latest \
+    -f https://raw.githubusercontent.com/EnigmaCurry/ic705-harness/master/Containerfile "$@"
+if systemctl --user cat ic705.service >/dev/null 2>&1; then
+    systemctl --user restart ic705.service
+    echo "Restarted ic705.service."
+fi

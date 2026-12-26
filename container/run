@@ -1,0 +1,20 @@
+#!/bin/bash
+# What the container runs: the recorder, and the Matrix bridge if it has
+# settings. If either stops, the container stops, and systemd starts it again.
+echo "harness $(cut -c1-7 /harness.rev), code-smore $(cut -c1-7 /code-smore.rev)"
+cd /harness
+pids=()
+./ic705.py record "${IC705_RECORDINGS:-/recordings}" --active --while-on &
+pids+=($!)
+if [ -f "$IC705_MATRIX" ]; then
+    ./matrix.py &
+    pids+=($!)
+else
+    echo "No $IC705_MATRIX: the Matrix bridge is not started."
+fi
+trap 'kill -INT "${pids[@]}" 2>/dev/null; wait; exit 0' INT TERM
+wait -n
+echo "A part of the harness stopped; stopping the rest."
+kill -INT "${pids[@]}" 2>/dev/null
+wait
+exit 1

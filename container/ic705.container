@@ -1,0 +1,40 @@
+# Podman quadlet: the harness in a container, as a systemd user service.
+#
+#   container/rebuild                                   build the image from GitHub
+#   cp container/ic705.container ~/.config/containers/systemd/
+#   systemctl --user daemon-reload && systemctl --user start ic705
+#   journalctl --user -u ic705 -f
+#
+# It runs the recorder (signals only, suspended while the radio is off) and
+# the Matrix bridge. Do not run it together with ic705-record.service and
+# ic705-matrix.service: they do the same two jobs outside a container.
+
+[Unit]
+Description=IC-705 harness in a container: recorder and Matrix bridge
+After=pipewire.service wireplumber.service network-online.target
+Wants=pipewire.service
+
+[Container]
+Image=localhost/ic705-harness:latest
+ContainerName=ic705
+
+# The radio's serial ports. All of /dev, because the radio's device files are
+# made anew each time it is plugged in, and a container given the files
+# themselves would be left holding the old ones. The container runs as you,
+# so it can open only what you can.
+Volume=/dev:/dev:rslave
+# The radio's sound card, through your PipeWire.
+Volume=%t/pipewire-0:/run/pipewire/pipewire-0
+Environment=XDG_RUNTIME_DIR=/run/pipewire
+# Settings (the Matrix bot's token is in here) and where recordings go.
+# %h is your home directory; change these if the checkout lives elsewhere.
+Volume=%h/git/vendor/enigmacurry/ic705-harness/matrix.toml:/config/matrix.toml:ro
+Volume=%h/git/vendor/enigmacurry/ic705-harness/recordings:/recordings
+
+[Service]
+Restart=always
+RestartSec=15
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
