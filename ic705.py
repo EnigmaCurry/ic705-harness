@@ -50,7 +50,7 @@ For good, on NixOS: add "dialout" to users.users.<you>.extraGroups, rebuild,
 and log in again."""
 
 
-def open_radio(args, cfg):
+def open_radio(args, cfg, check=True):
     path = port_path(args, cfg)
     if not path:
         sys.exit("No IC-705 serial port found. Is the radio on and plugged in?")
@@ -65,6 +65,8 @@ def open_radio(args, cfg):
         trace = lambda d, data: print(f"  {d} {data.hex(' ')}", file=sys.stderr)
     radio = civ.Radio(port, cfg.get("address", civ.RADIO_ADDR), trace)
     OPEN_PORTS.append(port)
+    if not check:
+        return radio
     try:
         radio.radio_id()
     except CivError:
@@ -539,6 +541,42 @@ def cmd_clock(args, cfg):
     print(f"computer: {datetime.datetime.now().astimezone():%Y-%m-%d %H:%M:%S  UTC%z}")
 
 
+# -- commands: power ---------------------------------------------------------
+
+def answers(r):
+    # While it starts up the radio answers NG, or OK to an earlier command;
+    # only its model id counts as awake.
+    return bool(r.read([0x19, 0x00], timeout=0.5, retries=0))
+
+
+def cmd_power(args, cfg):
+    """Switch the radio off, or wake it. Off is a full power-down."""
+    if args.state == "off":
+        r = open_radio(args, cfg)
+        if r.transmitting():
+            sys.exit("The radio is transmitting. Not switching it off.")
+        r.ask([0x18, 0x00])
+        end = time.monotonic() + 10
+        while answers(r) and time.monotonic() < end:
+            time.sleep(0.5)
+        print("The radio is off." if not answers(r) else "Power-off was accepted, but the radio still answers.")
+        return
+    r = open_radio(args, cfg, check=False)
+    if answers(r):
+        print("The radio is already on.")
+        return
+    # A sleeping radio needs a run of FE bytes to wake its CI-V before the command.
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        r.port.write(b"\xfe" * 150 + civ.frame([0x18, 0x01], r.addr))
+        for _ in range(10):
+            if answers(r):
+                print(f"The radio is on: {fmt_freq(r.freq())}")
+                return
+            time.sleep(0.5)
+    sys.exit("The radio did not wake. Press its power button.")
+
+
 # -- commands: keyer memories ------------------------------------------------
 
 def cmd_keyer(args, cfg):
@@ -983,6 +1021,7 @@ def main(argv=None):
     sp.add_argument("number", nargs="?", type=int, help="1 to 8")
     sp.add_argument("text", nargs="?", help="{call} becomes the call sign in ic705.toml")
 
+    add("power", cmd_power, "switch the radio off, or wake it").add_argument("state", choices=("off", "on"))
     sp = add("memory", cmd_memory, "memory channels: list, write, select, or back to vfo")
     sp.add_argument("action", choices=("list", "write", "select", "vfo"))
     sp.add_argument("ch", nargs="?", type=int, help="channel 0 to 99")

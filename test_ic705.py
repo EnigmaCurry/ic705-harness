@@ -22,6 +22,7 @@ class FakeRadio(threading.Thread):
         super().__init__(daemon=True)
         self.master, self.slave = os.openpty()   # slave kept open so the pty stays alive
         self.path = os.ttyname(self.slave)
+        self.on = True
         self.transmitting = False
         self.keyed = []          # text given to the keyer
         self.tx_log = []         # (event, power level at the time)
@@ -53,6 +54,11 @@ class FakeRadio(threading.Thread):
                 return
             frames, buf = civ.split_frames(buf)
             for f in frames:
+                if not self.on:           # asleep: deaf to all but "power on"
+                    self.on = f.data == b"\x18\x01"
+                    continue
+                if f.data == b"\x18\x00":
+                    self.on = False
                 os.write(self.master, civ.frame(f.data, f.dst, f.src))  # echo back
                 for reply in self.answer(f.data):
                     os.write(self.master, civ.frame(reply, civ.CTRL_ADDR, civ.RADIO_ADDR))
@@ -60,6 +66,8 @@ class FakeRadio(threading.Thread):
     def answer(self, p):
         ok, ng = [bytes([civ.OK])], [bytes([civ.NG])]
         h = p.hex()
+        if h == "1800":
+            return ok
         if h == "1900":
             return [p + b"\xa4"]
         if h == "1c00":
@@ -221,6 +229,17 @@ class Harness(unittest.TestCase):
         self.assertIn("00/05", self.run_cli("memory", "list")[0])
         self.assertIsNone(self.run_cli("memory", "select", "5")[1])
         self.assertEqual(self.fake.selected, "080005")
+
+    def test_power_off_and_on(self):
+        out, err = self.run_cli("power", "off")
+        self.assertIsNone(err, out)
+        self.assertIn("is off", out)
+        self.assertFalse(self.fake.on)
+        self.assertIn("does not answer", self.run_cli("freq")[1])
+        out, err = self.run_cli("power", "on")
+        self.assertIsNone(err, out)
+        self.assertIn("is on", out)
+        self.assertIn("already on", self.run_cli("power", "on")[0])
 
     def test_scope(self):
         out, err = self.run_cli("scope", "--seconds", "0.5")

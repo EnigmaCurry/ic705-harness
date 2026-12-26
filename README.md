@@ -61,6 +61,9 @@ Then:
 ./ic705.py keyer                     show the eight CW keyer memories
 ./ic705.py keyer 1 "CQ DE {call} K"  write one; {call} is the call sign in ic705.toml
 
+./ic705.py power off                 switch the radio off (a full power-down)
+./ic705.py power on                  wake it over USB (about 5 seconds)
+
 ./ic705.py memory list               the named memory channels (--group N, default 0)
 ./ic705.py memory write 5 BKG        store the current frequency and mode in channel 5 as "BKG"
 ./ic705.py memory select 5           switch to memory mode on that channel (its name shows on the radio)
@@ -233,6 +236,10 @@ Measured on this IC-705 on 2026-12-26:
 - The scope sends 475 points per sweep in 11 parts, laid out as `scope`
   expects. In centre mode the header gives the centre and the half-span.
 - `sweep` retunes and puts the frequency back.
+- `power off` (18 00) switches the radio off within a second; the USB serial
+  port and sound card stay connected while it is off (on external power).
+  `power on` (150 FE bytes, then 18 01) had it answering again in 5 seconds,
+  with its settings and clock intact.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
