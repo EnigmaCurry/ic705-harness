@@ -449,6 +449,56 @@ class Harness(unittest.TestCase):
         self.assertTrue(self.fake.transmitting)
 
 
+class ActiveRecording(unittest.TestCase):
+    """Recording only while there is a signal."""
+
+    def blocks(self):
+        import array
+        import math
+        import random
+        rnd = random.Random(1)
+        noise = array.array("h", [int(rnd.gauss(0, 400)) for _ in range(ic705.BLOCK)]).tobytes()
+        tone = array.array("h", [int(3000 * math.sin(i * 2 * math.pi * 600 / 48000)) for i in range(ic705.BLOCK)]).tobytes()
+        return noise, tone, bytes(ic705.BLOCK * 2)
+
+    def run_through(self, sequence, **settings):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        log = []
+        rec = ic705.ActiveRecorder(tmp.name, lambda t: f"{t:07.1f}.wav", log=log.append, **settings)
+        now = 0
+        for block, seconds in sequence:
+            for _ in range(round(seconds * 10)):
+                now += 0.1
+                rec.feed(block, now)
+        rec.close()
+        import wave
+        files = {}
+        for name in sorted(os.listdir(tmp.name)):
+            with wave.open(os.path.join(tmp.name, name)) as w:
+                files[name] = w.getnframes() / 48000
+        return files
+
+    def test_only_the_signal_is_kept(self):
+        noise, tone, silence = self.blocks()
+        files = self.run_through([(noise, 60), (tone, 5), (noise, 40), (tone, 2), (noise, 100)], hang=10, pre=5, tail=3)
+        self.assertEqual(list(files), ["00055.3.wav", "00100.3.wav"])       # each starts 5 s before its signal
+        self.assertAlmostEqual(files["00055.3.wav"], 5 + 5 + 3, delta=0.5)   # lead-in, signal, tail
+        self.assertAlmostEqual(files["00100.3.wav"], 5 + 2 + 3, delta=0.5)
+
+    def test_a_contact_with_pauses_is_one_file(self):
+        noise, tone, silence = self.blocks()
+        files = self.run_through([(noise, 30), (tone, 10), (noise, 20), (tone, 10), (noise, 60)], hang=30)
+        self.assertEqual(len(files), 1)
+        self.assertAlmostEqual(list(files.values())[0], 5 + 10 + 20 + 10 + 3, delta=0.5)
+
+    def test_noise_clicks_and_transmit_muting_are_not_signal(self):
+        noise, tone, silence = self.blocks()
+        click = [(noise, 20), (tone, 0.1)] * 5                          # one loud tenth of a second now and then
+        files = self.run_through([(noise, 30)] + click + [(silence, 20), (noise, 60)], hang=10)
+        self.assertEqual(files, {})
+
+
 class ContinuousRecording(unittest.TestCase):
     def test_files_split_on_the_clock(self):
         at = time.mktime((2026, 12, 26, 13, 4, 30, 0, 0, -1))

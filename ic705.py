@@ -5,9 +5,12 @@ Run ./ic705.py --help, or see README.md.
 """
 
 import argparse
+import array
+import collections
 import datetime
 import fcntl
 import json
+import math
 import os
 import re
 import select
@@ -20,6 +23,7 @@ import sys
 import termios
 import time
 import tomllib
+import wave
 from pathlib import Path
 
 import audio
@@ -857,7 +861,176 @@ def record_continuous(args, cfg):
         listen.stop()
 
 
+BLOCK = 4800            # samples in a tenth of a second at 48 kHz
+
+
+def block_db(chunk):
+    """Level of a block of 16-bit samples in dBFS (every other sample is plenty)."""
+    a = array.array("h")
+    a.frombytes(chunk[:len(chunk) // 2 * 2])
+    part = a[::2]
+    if not part:
+        return -96.0
+    return 20 * math.log10(max(1.0, math.sqrt(sum(x * x for x in part) / len(part))) / 32768)
+
+
+class ActiveRecorder:
+    """Keeps only the parts of the audio that have a signal in them.
+
+    The audio comes in tenth-of-a-second blocks. The noise floor is the median
+    level of the last two minutes of blocks that were not signal; a block is
+    signal when it is `threshold` dB above that. Three such blocks within a
+    second start a file, which opens with the `pre` seconds before them. The
+    file ends when there has been no signal for `hang` seconds (long enough to
+    sit through the other side of a contact, or your own turn to send), and
+    keeps `tail` seconds after the last signal."""
+
+    def __init__(self, directory, name, threshold=6.0, pre=5.0, hang=90.0, tail=3.0, log=print):
+        self.directory, self.name, self.log = directory, name, log
+        self.threshold, self.hang = threshold, hang
+        self.pre = collections.deque(maxlen=max(1, round(pre * 10)))
+        self.tail = max(1, round(tail * 10))
+        self.floor_blocks = collections.deque(maxlen=1200)
+        self.floor = None
+        self.recent = collections.deque(maxlen=10)      # was each of the last ten blocks signal?
+        self.wav = self.path = None
+        self.pending = []           # blocks since the last signal, written only if signal comes back
+        self.quiet = 0              # blocks since the last signal
+        self.start = self.peak = self.blocks = 0
+        self.files = 0
+
+    def feed(self, chunk, now):
+        """One block of audio that ended at clock time `now`."""
+        db = block_db(chunk)
+        if self.floor is None or len(self.floor_blocks) < 30:
+            loud = False                                    # still learning the noise floor
+        else:
+            loud = db > self.floor + self.threshold
+        if not loud:
+            self.floor_blocks.append(db)
+            if len(self.floor_blocks) % 10 == 0:
+                # Dead silence (squelch closed, or the receiver muted while transmitting) is not the floor.
+                self.floor = max(-60.0, statistics.median(self.floor_blocks))
+        self.recent.append(loud)
+        signal_now = sum(self.recent) >= 3
+        if self.wav is None:
+            if signal_now:
+                self.open(now)
+                for old in self.pre:
+                    self.write(old)
+                self.pre.clear()
+                self.write(chunk)
+                self.quiet = 0
+                self.peak = db
+            else:
+                self.pre.append(chunk)
+            return
+        self.peak = max(self.peak, db)
+        if signal_now and loud:
+            for old in self.pending:
+                self.write(old)
+            self.pending = []
+            self.write(chunk)
+            self.quiet = 0
+            return
+        self.pending.append(chunk)
+        self.quiet += 1
+        if self.quiet >= self.hang * 10:
+            self.close()
+
+    def open(self, now):
+        self.start = now - len(self.pre) / 10
+        self.path = os.path.join(self.directory, self.name(self.start))
+        self.wav = wave.open(self.path, "wb")
+        self.wav.setnchannels(1)
+        self.wav.setsampwidth(2)
+        self.wav.setframerate(48000)
+        self.blocks = 0
+        self.log(f"{time.strftime('%H:%M:%S', time.localtime(self.start))}  signal: recording {self.path}")
+
+    def write(self, chunk):
+        self.wav.writeframesraw(chunk)
+        self.blocks += 1
+
+    def close(self):
+        """End the file, keeping a short tail after the last signal."""
+        if self.wav is None:
+            return
+        for old in self.pending[:self.tail]:
+            self.write(old)
+        self.pre.extend(self.pending[self.tail:])       # the rest may be the lead-in of the next one
+        self.pending = []
+        self.wav.close()
+        self.wav = None
+        self.files += 1
+        self.log(f"          ended: {self.blocks / 10:.0f} s, peak {self.peak:.0f} dBFS, "
+                 f"noise floor {self.floor:.0f} dBFS")
+
+
+def record_active(args, cfg):
+    """Listen all the time; write a file only while there is a signal."""
+    def interrupt(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, interrupt)
+    os.makedirs(args.path, exist_ok=True)
+
+    def log(line):
+        print(line, flush=True)
+
+    if args.source:                 # go through an existing recording instead of the radio
+        stamp = re.match(r"(\d{8}-\d{6})(_.*)?\.wav$", os.path.basename(args.source))
+        t0 = time.mktime(time.strptime(stamp.group(1), "%Y%m%d-%H%M%S")) if stamp else os.path.getmtime(args.source)
+        suffix = (stamp.group(2) or "") if stamp else ""
+        rec = ActiveRecorder(args.path, lambda t: time.strftime("%Y%m%d-%H%M%S", time.localtime(t)) + suffix + ".wav",
+                             args.threshold_db, args.pre, args.hang, log=log)
+        with open(args.source, "rb") as f:
+            f.seek(44)
+            n = 0
+            while len(chunk := f.read(BLOCK * 2)) == BLOCK * 2:
+                n += 1
+                rec.feed(chunk, t0 + n / 10)
+        rec.close()
+        print(f"{rec.files} file(s) from {n / 10 / 60:.0f} minutes of {args.source}")
+        return
+
+    tuned = {"at": 0, "to": None}
+
+    def name(t):                    # the radio is asked where it is tuned at most once a minute
+        if time.time() - tuned["at"] > 60:
+            tuned.update(at=time.time(), to=tuned_to(args, cfg))
+        return recording_name(t, tuned["to"])
+
+    rec = ActiveRecorder(args.path, name, args.threshold_db, args.pre, args.hang, log=log)
+    listen = audio.Listen(cfg, args.listen)
+    audio.need("pw-record")
+    proc = subprocess.Popen(
+        ["pw-record", "--target", audio.node("source", cfg), "--rate", "48000", "--channels", "1",
+         "--format", "s16", "--raw", "-"], stdout=subprocess.PIPE, preexec_fn=audio.die_with_parent)
+    log(f"Listening. A file is written to {args.path} when a signal is {args.threshold_db:g} dB over the noise; "
+        f"it ends after {args.hang:g} s without one.")
+    try:
+        while True:
+            chunk = proc.stdout.read(BLOCK * 2)
+            if len(chunk) < BLOCK * 2:
+                log("The audio stopped.")
+                break
+            rec.feed(chunk, time.time())
+            if rec.blocks % 600 == 1 and shutil.disk_usage(args.path).free / 1e9 < args.min_free_gb:
+                log(f"Stopping: less than --min-free-gb {args.min_free_gb:g} free on disk.")
+                break
+    except KeyboardInterrupt:
+        pass
+    finally:
+        rec.close()
+        proc.terminate()
+        proc.wait()
+        listen.stop()
+        log(f"Stopped; {rec.files} file(s) written.")
+
+
 def cmd_record(args, cfg):
+    if args.active or args.source:
+        return record_active(args, cfg)
     if args.continuous:
         return record_continuous(args, cfg)
     listen = audio.Listen(cfg, args.listen)
@@ -1406,7 +1579,14 @@ def main(argv=None):
                     help="record until interrupted, a new file in directory PATH each hour on the hour")
     sp.add_argument("--minutes", type=int, default=60, help="with --continuous: length of each file (default 60)")
     sp.add_argument("--min-free-gb", type=float, default=5,
-                    help="with --continuous: stop when the disk has less than this free (default 5)")
+                    help="with --continuous or --active: stop when the disk has less than this free (default 5)")
+    sp.add_argument("--active", action="store_true",
+                    help="listen until interrupted, but write a file in directory PATH only while there is a signal")
+    sp.add_argument("--threshold-db", type=float, default=6, help="with --active: how far over the noise counts as signal (default 6)")
+    sp.add_argument("--hang", type=float, default=90, help="with --active: seconds without signal that end a file (default 90)")
+    sp.add_argument("--pre", type=float, default=5, help="with --active: seconds kept from before the signal (default 5)")
+    sp.add_argument("--from", dest="source", metavar="FILE.wav",
+                    help="with --active: pick the signals out of an existing recording instead of listening")
     sp = add("stream", cmd_stream, "live receive audio to standard output (raw 16-bit mono), for piping")
     sp.add_argument("--rate", type=int, default=48000, help="samples per second (default 48000)")
     sp.add_argument("--wav", action="store_true", help="put a WAV header in front, for programs that want one")

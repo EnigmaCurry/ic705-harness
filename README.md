@@ -88,6 +88,7 @@ Then:
 
 ./ic705.py record out.wav --seconds 5 [--listen]
 ./ic705.py record recordings --continuous     until Ctrl-C: a new file each hour, on the hour
+./ic705.py record recordings --active         until Ctrl-C: a file only while there is a signal
 ./ic705.py stream | some-decoder              live audio on standard output
 ./ic705.py listen                    receive audio on the computer's default output
 ./ic705.py analyze out.wav
@@ -272,6 +273,20 @@ them. An hour is about 350 MB. It stops by itself when the disk has less than
 5 GB free (`--min-free-gb`). The frequency in the name is read when the file
 starts; retuning during a file does not rename it.
 
+`record DIR --active` listens all the time and writes a file only while there
+is a signal, so a quiet band costs no disk. It learns the noise floor as it
+goes (the median level of the last two minutes without signal) and takes
+anything 6 dB over it as signal (`--threshold-db`). A file opens with the 5
+seconds before the signal (`--pre`) and ends once there has been none for 90
+seconds (`--hang`), which keeps a contact in one file through the pauses while
+you send; the silence after the last signal is cut to 3 seconds. Single
+clicks, and the dead silence while the radio transmits, do not start a file.
+It prints a line when each file starts and ends.
+
+`record OUTDIR --active --from FILE.wav` does the same to a recording you
+already have: the signals in an hour-long file come out as short files, named
+by the time each one started.
+
 `stream` writes the live receive audio to standard output until the reader
 goes away or you press Ctrl-C: raw samples, mono, 16-bit signed little-endian,
 48000 a second (`--rate 8000` and so on to have PipeWire resample). `--wav`
@@ -419,6 +434,10 @@ Measured on this IC-705 on 2026-12-26:
 - The proper Roger by sidetone (`cw "R R TU" --sidetone`, no RF): measured in
   the USB audio as dit 70 ms, dah 2010 ms, dit 70 ms, with the radio staying
   in receive. Not yet sent on the air.
+- `record --active --from` over 2 h 46 min of recordings from the radio on a
+  quiet 144.025: it kept the one contact (170 s, in one file) and four
+  sidetone tests, and nothing else. Live `--active` caught a sidetone test
+  within a second and named the file for the tuned frequency.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
