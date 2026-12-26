@@ -357,15 +357,43 @@ def looks_like_date(value):
         return False
 
 
+KEYER_LENGTH = 70
+
+
+def callsign(cfg):
+    return str(cfg.get("callsign", "")).strip().upper()
+
+
+def fill_call(text, cfg):
+    """Replace {call} with the call sign from ic705.toml: the one place it is
+    written, so changing it there changes it everywhere."""
+    if "{call}" not in text.lower():
+        return text
+    if not callsign(cfg):
+        sys.exit('This text has {call} in it. Put your call sign in ic705.toml:  callsign = "N0CALL"')
+    return re.sub(r"\{call\}", callsign(cfg), text, flags=re.IGNORECASE)
+
+
+def keyer_bytes(text, cfg):
+    text = fill_call(text, cfg).upper()
+    if len(text) > KEYER_LENGTH or not text.isascii():
+        sys.exit(f"Keyer text is at most {KEYER_LENGTH} plain characters: {text!r}")
+    return text.ljust(KEYER_LENGTH).encode()
+
+
 def preset_path(name):
     return presets_dir() / f"{name}.json"
 
 
-def load_preset(name):
+def load_preset(name, cfg):
     path = preset_path(name)
     if not path.exists():
         sys.exit(f"No preset {name!r}. See: ic705.py preset list")
-    return json.loads(path.read_text())
+    preset = json.loads(path.read_text())
+    for key, value in preset["state"].items():
+        if value.startswith("text:"):   # a keyer memory, kept as readable text
+            preset["state"][key] = keyer_bytes(value[5:], cfg).hex()
+    return preset
 
 
 def cmd_preset_save(args, cfg):
@@ -386,6 +414,12 @@ def cmd_preset_save(args, cfg):
             after = f"1a05{int(key[4:]) + 1:04d}"
             if re.fullmatch(r"([01]\d|2[0-3])[0-5]\d", state.get(after, "")):
                 skip[after] = "the time, next to the date"
+    # Keyer memories are kept as text, with the call sign as {call}.
+    for key in [k for k in state if k.startswith("1a02")]:
+        text = bytes.fromhex(state[key]).decode("ascii", "replace").rstrip()
+        if callsign(cfg):
+            text = text.replace(callsign(cfg), "{call}")
+        state[key] = "text:" + text
     preset = {
         "name": args.name,
         "saved": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -419,6 +453,8 @@ def fmt_value(key, value):
         return "(unreadable)"
     if key in ("2500", "2501", "03"):
         return fmt_freq(civ.bytes_freq(bytes.fromhex(value)))
+    if key.startswith("1a02"):
+        return repr(bytes.fromhex(value).decode("ascii", "replace").rstrip())
     return bytes.fromhex(value).hex(" ")
 
 
@@ -430,13 +466,13 @@ def print_diffs(diffs):
 
 def cmd_preset_diff(args, cfg):
     r = open_radio(args, cfg)
-    diffs = compare(r, load_preset(args.name))
+    diffs = compare(r, load_preset(args.name, cfg))
     print_diffs(diffs)
     print(f"{len(diffs)} setting(s) differ from preset {args.name}.")
 
 
 def cmd_preset_restore(args, cfg):
-    preset = load_preset(args.name)
+    preset = load_preset(args.name, cfg)
     r = open_radio(args, cfg)
     if r.transmitting():
         sys.exit("The radio is transmitting. Not restoring.")
@@ -501,6 +537,19 @@ def cmd_clock(args, cfg):
     date, hhmm, off = read_clock(r)
     print(f"radio:    {date[:4]}-{date[4:6]}-{date[6:]} {hhmm[:2]}:{hhmm[2:]}  UTC{off}")
     print(f"computer: {datetime.datetime.now().astimezone():%Y-%m-%d %H:%M:%S  UTC%z}")
+
+
+# -- commands: keyer memories ------------------------------------------------
+
+def cmd_keyer(args, cfg):
+    """The radio's eight CW keyer memories (M1-M8), 70 characters each."""
+    r = open_radio(args, cfg)
+    if args.text is not None:
+        if not 1 <= (args.number or 0) <= 8:
+            sys.exit("keyer N TEXT: N is 1 to 8.")
+        r.ask(bytes([0x1A, 0x02, args.number]) + keyer_bytes(args.text, cfg))
+    for n in [args.number] if args.number else range(1, 9):
+        print(f"M{n}  {r.ask([0x1A, 0x02, n]).decode(errors='replace').rstrip()}")
 
 
 # -- commands: audio ---------------------------------------------------------
@@ -868,6 +917,10 @@ def main(argv=None):
 
     add("clock", cmd_clock, "show the radio's clock, or set it from this computer").add_argument(
         "--set", action="store_true")
+
+    sp = add("keyer", cmd_keyer, "show or write the CW keyer memories")
+    sp.add_argument("number", nargs="?", type=int, help="1 to 8")
+    sp.add_argument("text", nargs="?", help="{call} becomes the call sign in ic705.toml")
 
     sp = add("record", cmd_record, "record receive audio to a WAV file")
     sp.add_argument("path")

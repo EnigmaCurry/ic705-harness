@@ -36,6 +36,7 @@ class FakeRadio(threading.Thread):
             "1502": civ.bcd(60, 2), "1511": civ.bcd(100, 2), "1512": civ.bcd(10, 2),
             "1513": civ.bcd(5, 2), "1514": civ.bcd(0, 2), "1515": civ.bcd(190, 2), "1516": civ.bcd(30, 2),
             "2710": b"\x01",
+            "1a0201": b"CQ CQ DE N0CALL N0CALL K".ljust(70), "1a0202": b"QRL?".ljust(70), "1a0203": b" " * 70,
             "1a050001": b"\x01", "1a050002": b"\x00\x50", "1a050003": b"\x00",
             "1a050004": bytes.fromhex("20200101"),   # the calendar, not set
             "1a050005": bytes.fromhex("0022"),       # the time of day
@@ -180,6 +181,28 @@ class Harness(unittest.TestCase):
         self.assertEqual(self.fake.store["2500"], civ.freq_bytes(7030000))
         self.assertEqual(self.fake.store["1a050002"].hex(), "0050")
         self.assertEqual(self.fake.store["1622"], b"\x00")
+
+    def test_call_sign_comes_from_config(self):
+        with open(os.environ["IC705_CONFIG"], "w") as f:
+            f.write('callsign = "n0call"\n')
+        self.run_cli("keyer", "3", "tu 73 de {call}")
+        self.assertEqual(self.fake.store["1a0203"].rstrip(), b"TU 73 DE N0CALL")
+        out, err = self.run_cli("preset", "save", "club", "--menu-max", "5")
+        self.assertIsNone(err, out)
+        with open(os.path.join(self.tmp.name, "club.json")) as f:
+            text = f.read()
+        self.assertNotIn("N0CALL", text)
+        self.assertIn("text:CQ CQ DE {call} {call} K", text)
+        self.assertIn("0 setting(s) differ", self.run_cli("preset", "diff", "club")[0])
+        # change the call sign in the config: restoring the preset puts the new one in the radio
+        with open(os.environ["IC705_CONFIG"], "w") as f:
+            f.write('callsign = "W1AW"\n')
+        out, err = self.run_cli("preset", "restore", "club")
+        self.assertIsNone(err, out)
+        self.assertEqual(self.fake.store["1a0201"].rstrip(), b"CQ CQ DE W1AW W1AW K")
+        # with no call sign set, a preset that needs one is refused
+        os.remove(os.environ["IC705_CONFIG"])
+        self.assertIn("ic705.toml", self.run_cli("preset", "diff", "club")[1])
 
     def test_scope(self):
         out, err = self.run_cli("scope", "--seconds", "0.5")

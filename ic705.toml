@@ -1,0 +1,13 @@
+# Settings for ic705.py. See README.md.
+
+callsign = "AI7XP"            # fills {call} in keyer texts and presets
+
+# port = "/dev/ttyACM1"       # default: found by USB name
+# address = 0xA4
+# audio_source = "..."        # PipeWire node names, if not found automatically
+# audio_sink = "..."
+
+[tx]
+max_power_pct = 10
+max_seconds = 30
+max_swr = 3.0

@@ -58,6 +58,9 @@ Then:
 ./ic705.py clock [--set]             show the radio's clock; set it from this computer
                                      (local time and UTC offset, on the minute)
 
+./ic705.py keyer                     show the eight CW keyer memories
+./ic705.py keyer 1 "CQ DE {call} K"  write one; {call} is the call sign in ic705.toml
+
 ./ic705.py preset save NAME [--note TEXT]    store the whole radio state
 ./ic705.py preset diff NAME                  what differs from it now
 ./ic705.py preset restore NAME [--dry-run]   write back everything that differs
@@ -93,6 +96,11 @@ writes the saved value back, menu items first, then frequency and mode, then
 the rest. It then reads everything once more and lists anything that did not
 take. `preset diff` (or `restore --dry-run`) only shows the differences, which
 is also a quick way to find out what you changed.
+
+The call sign is written in one place, `callsign` in `ic705.toml`. On save,
+the call sign in a keyer memory goes into the preset file as `{call}`; on
+restore and diff it is filled in again. To change call sign, change that one
+line and restore the preset.
 
 Two kinds of menu item are saved but never written back, and are listed under
 `skip` in the file: ones whose value changed by itself during the save, and
@@ -161,9 +169,10 @@ Nothing transmits unless the command line has `--tx`. With it:
   overruns its time, the watcher unkeys the radio.
 - `raw` refuses the CI-V commands that transmit.
 
-The limits live in `ic705.toml` (not in git), next to `ic705.py`:
+The limits live in `ic705.toml`, next to `ic705.py`:
 
 ```toml
+callsign = "N0CALL"           # fills {call} in keyer texts and presets
 # port = "/dev/ttyACM1"       # default: found by USB name
 # address = 0xA4
 # audio_source = "..."        # PipeWire node names, if not found automatically
