@@ -214,6 +214,36 @@ it is tuned to sound at that pitch. With menu 0112 on (sidetone in the USB
 audio) the decoder would also copy your own sending; the bot ignores the
 decoder while it is transmitting and for a moment after.
 
+## Running it all in a container
+
+The recorder and the Matrix bridge, with code-smore, in one podman container
+run by systemd (a quadlet). The container is the sandbox: it has the harness,
+the radio's serial ports and sound card, the Matrix settings and the
+recordings folder, and nothing else of yours.
+
+```
+container/rebuild                 build the image from GitHub (the pushed harness and code-smore)
+container/rebuild --local         or from the checkouts on this machine, as they are now
+cp container/ic705.container ~/.config/containers/systemd/      # check the paths in it
+systemctl --user daemon-reload
+systemctl --user start ic705
+journalctl --user -u ic705 -f     # what it hears, copies and says
+podman exec -it ic705 ./ic705.py status      # a harness command inside it
+```
+
+What runs is what the image was built from: to change it, push to GitHub (or
+edit locally) and run `container/rebuild` again, which also restarts the
+service. `--local` takes the working trees as they are, uncommitted changes
+included, but never the files git ignores, so `matrix.toml`, recordings and
+build output stay out of the image. The log's first line says which revisions
+are running.
+
+The container is given all of `/dev` rather than the radio's two device
+files, because those are made anew each time the radio is plugged in. It
+runs as you, so it can open only what you can. Do not run it together with
+the two services under `systemd/`, which do the same jobs outside a
+container.
+
 ## Presets: the whole radio state
 
 `preset save` asks the radio for everything it will tell: both VFOs
@@ -480,6 +510,11 @@ Measured on this IC-705 on 2026-12-26:
 - `record --active --while-on` as a systemd user service: starts and listens.
   Suspending and resuming is tested on the pretend radio only; not yet with
   the real radio's power button.
+- The container (image built from GitHub, run as a quadlet): reaches the
+  radio's serial port and audio, records on signal, and code-smore's ML
+  decoder copied a sidetone "CQ CQ TEST" into the Matrix room (as `CQ C` and
+  `Q TEST`, plus a stray `I`). Not yet tried: unplugging and replugging the
+  radio while it runs, and `container/rebuild --local`.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte

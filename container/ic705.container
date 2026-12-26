@@ -17,6 +17,8 @@ Wants=pipewire.service
 [Container]
 Image=localhost/ic705-harness:latest
 ContainerName=ic705
+# Your clock, so recordings are named in local time.
+Timezone=local
 
 # The radio's serial ports. All of /dev, because the radio's device files are
 # made anew each time it is plugged in, and a container given the files
