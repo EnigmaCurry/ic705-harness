@@ -8,7 +8,9 @@ anything it does not accept with FA (NG).
 import collections
 import fcntl
 import glob
+import json
 import os
+import re
 import select
 import struct
 import termios
@@ -131,9 +133,15 @@ class Port:
     def __init__(self, path, lock_timeout=5.0):
         self.path = path
         self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-        # Linux raises DTR and RTS when a serial port is opened. The IC-705 can
-        # be set to transmit or key CW on those lines (USB SEND / USB Keying),
-        # so they are dropped at once, before anything else.
+        # Linux raises DTR and RTS when a serial port is opened, and the IC-705
+        # can be set to transmit or key CW on those lines (USB SEND / USB
+        # Keying). Measured on this radio: the lines are NOT raised if the
+        # port's speed was left at 0 by whoever closed it last, and CI-V works
+        # all the same (the speed means nothing on USB). So this program always
+        # leaves the speed at 0. The first open after the radio is plugged in,
+        # or after another program used the port, still raises them for a
+        # moment; `raised` records that, and they are dropped at once.
+        self.raised = self.lines_up()
         self.drop_lines()
         deadline = time.monotonic() + lock_timeout
         while True:
@@ -148,12 +156,20 @@ class Port:
         attrs = termios.tcgetattr(self.fd)
         attrs[0] = attrs[1] = attrs[3] = 0  # iflag, oflag, lflag: raw
         attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
-        attrs[4] = attrs[5] = termios.B115200
+        attrs[4] = attrs[5] = termios.B0   # see above: keeps RTS/DTR down on the next open
         attrs[6][termios.VMIN] = 0
         attrs[6][termios.VTIME] = 0
         termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
         self.drop_lines()
         termios.tcflush(self.fd, termios.TCIOFLUSH)
+
+    def lines_up(self):
+        """True if RTS or DTR is raised (False where that cannot be read)."""
+        try:
+            state = struct.unpack("I", fcntl.ioctl(self.fd, termios.TIOCMGET, b"\0\0\0\0"))[0]
+        except OSError:
+            return False
+        return bool(state & (termios.TIOCM_RTS | termios.TIOCM_DTR))
 
     def drop_lines(self):
         try:
@@ -332,10 +348,35 @@ def restore_order(key):
 WRITE_AS = {"03": "05", "04": "06"}
 
 
+_menu = None
+
+
+def menu_items():
+    """{number: {"name": ..., "values": ...}} from menu_items.json: the names
+    Icom's CI-V Reference Guide gives the 1A 05 items."""
+    global _menu
+    if _menu is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "menu_items.json")
+        try:
+            with open(path) as f:
+                _menu = json.load(f)
+        except OSError:
+            _menu = {}
+    return _menu
+
+
+def menu_meaning(number, value):
+    """What a menu item's value means, where the guide lists its values: '02' -> 'USB (A) RTS'."""
+    hints = menu_items().get(number, {}).get("values", "")
+    found = re.search(rf"(?:^|[ ,]){re.escape(value)}=(.*?)(?=,? ?\d+=|$)", hints)
+    return found.group(1).strip(" ,") if found else None
+
+
 def key_name(key):
     b = bytes.fromhex(key)
     if is_menu(key):
-        return f"menu item {key[4:]}"
+        item = menu_items().get(key[4:])
+        return f"{key[4:]} {item['name']}" if item else f"{key[4:]} (menu item not in Icom's guide)"
     for table, cmd in ((LEVELS, 0x14), (FUNCS, 0x16)):
         if b[0] == cmd and len(b) == 2:
             for name, sub in table.items():

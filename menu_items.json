@@ -1,0 +1,1356 @@
+{
+ "0001": {
+  "name": "RX > SSB > RX HPF/LPF"
+ },
+ "0002": {
+  "name": "RX > SSB > RX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0003": {
+  "name": "RX > SSB > RX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0004": {
+  "name": "RX > AM > RX HPF/LPF"
+ },
+ "0005": {
+  "name": "RX > AM > RX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0006": {
+  "name": "RX > AM > RX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0007": {
+  "name": "RX > FM > RX HPF/LPF"
+ },
+ "0008": {
+  "name": "RX > FM > RX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0009": {
+  "name": "RX > FM > RX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0010": {
+  "name": "RX > DV > RX HPF/LPF"
+ },
+ "0011": {
+  "name": "RX > DV > RX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0012": {
+  "name": "RX > DV > RX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0013": {
+  "name": "RX > WFM > RX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0014": {
+  "name": "RX > WFM > RX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0015": {
+  "name": "RX > CW > RX HPF/LPF"
+ },
+ "0016": {
+  "name": "RX > RTTY > RX HPF/LPF"
+ },
+ "0017": {
+  "name": "TX > SSB > TX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0018": {
+  "name": "TX > SSB > TX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0019": {
+  "name": "TX > SSB > TX bandwidth for wide"
+ },
+ "0020": {
+  "name": "TX > SSB > TX bandwidth for mid"
+ },
+ "0021": {
+  "name": "TX > SSB > TX bandwidth for narrow"
+ },
+ "0022": {
+  "name": "TX > SSB-D > TX bandwidth"
+ },
+ "0023": {
+  "name": "TX > AM > TX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0024": {
+  "name": "TX > AM > TX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0025": {
+  "name": "TX > FM > TX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0026": {
+  "name": "TX > FM > TX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0027": {
+  "name": "TX > DV > TX Tone (Bass) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0028": {
+  "name": "TX > DV > TX Tone (Treble) level",
+  "values": "00=–5 ~ 10=+5"
+ },
+ "0029": {
+  "name": "SET > Function > Beep Level",
+  "values": "0000=Minimum ~ 0255=Maximum"
+ },
+ "0030": {
+  "name": "SET > Function > Beep Level Limit",
+  "values": "00=OFF, 01=ON"
+ },
+ "0031": {
+  "name": "SET > Function > Beep (Confirmation)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0032": {
+  "name": "SET > Function > Home CH Beep",
+  "values": "00=OFF, 01=ON"
+ },
+ "0033": {
+  "name": "SET > Function > Band Edge Beep",
+  "values": "00=OFF, 01=ON (Default), 02=ON (User), 03=ON (User) & TX Limit"
+ },
+ "0034": {
+  "name": "SET > Function > Auto Power OFF",
+  "values": "00=OFF, 01=30 min, 02=60 min, 03=90 min, 04=120 min"
+ },
+ "0035": {
+  "name": "SET > Function > Power Save",
+  "values": "00=OFF, 01=Auto (Short), 02=Auto (Middle), 03=Auto (Long)"
+ },
+ "0036": {
+  "name": "SET > Function > Max TX Power (Battery Pack)",
+  "values": "00=0.5 W, 01=1 W, 02=2.5 W, 03=5 W"
+ },
+ "0037": {
+  "name": "SET > Function > Max TX Power (DC 13.8V)",
+  "values": "00=0.5 W, 01=1 W, 02=2.5 W, 03=5 W, 04=10 W"
+ },
+ "0038": {
+  "name": "SET > Function > TX Delay (HF)",
+  "values": "00=OFF, 01=10 ms, 02=15 ms, 03=20 ms, 04=25 ms, 05=30 ms"
+ },
+ "0039": {
+  "name": "SET > Function > TX Delay (50 MHz)",
+  "values": "00=OFF, 01=10 ms, 02=15 ms, 03=20 ms, 04=25 ms, 05=30 ms"
+ },
+ "0041": {
+  "name": "SET > Function > TX Delay (144 MHz)",
+  "values": "00=OFF, 01=10 ms, 02=15 ms, 03=20 ms, 04=25 ms, 05=30 ms"
+ },
+ "0042": {
+  "name": "SET > Function > TX Delay (430 MHz)",
+  "values": "00=OFF, 01=10 ms, 02=15 ms, 03=20 ms, 04=25 ms, 05=30 ms"
+ },
+ "0043": {
+  "name": "SET > Function > Time-Out Timer",
+  "values": "00=OFF, 01=3 min, 02=5 min, 03=10 min, 04=20 min, 05=30 min"
+ },
+ "0044": {
+  "name": "SET > Function > PTT Lock",
+  "values": "00=OFF, 01=ON"
+ },
+ "0045": {
+  "name": "SET > Function > SPLIT > Quick SPLIT",
+  "values": "00=OFF, 01=ON"
+ },
+ "0046": {
+  "name": "SET > Function > SPLIT > SPLIT Offset"
+ },
+ "0047": {
+  "name": "SET > Function > SPLIT > SPLIT LOCK",
+  "values": "00=OFF, 01=ON"
+ },
+ "0048": {
+  "name": "SET > Function > Tuner (PTT Start)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0049": {
+  "name": "SET > Function > Auto Repeater",
+  "values": "00=OFF, 01=ON (DUP), 02=ON (DUP,TONE)"
+ },
+ "0050": {
+  "name": "SET > Function > RTTY Mark Frequency",
+  "values": "00=1275 Hz, 01=1615 Hz, 02=2125 Hz"
+ },
+ "0051": {
+  "name": "SET > Function > RTTY Shift Width",
+  "values": "00=170 Hz, 01=200 Hz, 02=425 Hz"
+ },
+ "0052": {
+  "name": "SET > Function > RTTY Keying Polarity",
+  "values": "00=Normal, 01=Reverse"
+ },
+ "0053": {
+  "name": "SET > Function > SPEECH > SPEECH Language",
+  "values": "00=Japanese, 01=English"
+ },
+ "0054": {
+  "name": "SET > Function > SPEECH > Alphabet",
+  "values": "00=Normal, 01=Phonetic Code"
+ },
+ "0055": {
+  "name": "SET > Function > SPEECH > SPEECH Speed",
+  "values": "00=Slow, 01=Fast"
+ },
+ "0056": {
+  "name": "SET > Function > SPEECH > RX Call Sign SPEECH",
+  "values": "00=OFF, 01=ON (Kerchunk), 02=ON (All)"
+ },
+ "0057": {
+  "name": "SET > Function > SPEECH > RX>CS SPEECH",
+  "values": "00=OFF, 01=ON"
+ },
+ "0058": {
+  "name": "SET > Function > SPEECH > MIC Up/Down SPEECH",
+  "values": "00=OFF, 01=ON"
+ },
+ "0059": {
+  "name": "SET > Function > SPEECH > S-Level SPEECH",
+  "values": "00=OFF, 01=ON"
+ },
+ "0060": {
+  "name": "SET > Function > SPEECH > MODE SPEECH",
+  "values": "00=OFF, 01=ON"
+ },
+ "0061": {
+  "name": "SET > Function > SPEECH > SPEECH Level",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0062": {
+  "name": "SET > Function > [SPEECH/LOCK] Switch",
+  "values": "00=SPEECH/LOCK, 01=LOCK/SPEECH"
+ },
+ "0063": {
+  "name": "SET > Function > Lock Function",
+  "values": "00=MAIN DIAL, 01=PANEL"
+ },
+ "0064": {
+  "name": "SET > Function > Memo Pad Quantity",
+  "values": "00=5 ch, 01=10 ch"
+ },
+ "0065": {
+  "name": "SET > Function > MAIN DIAL Auto TS",
+  "values": "00=OFF, 01=Low, 02=High"
+ },
+ "0066": {
+  "name": "SET > Function > MIC Up/Down Speed",
+  "values": "00=Slow, 01=Fast"
+ },
+ "0067": {
+  "name": "SET > Function > [NOTCH] Switch (SSB)",
+  "values": "00=Auto, 01=Manual, 02=Auto/Manual"
+ },
+ "0068": {
+  "name": "SET > Function > [NOTCH] Switch (AM)",
+  "values": "00=Auto, 01=Manual, 02=Auto/Manual"
+ },
+ "0069": {
+  "name": "SET > Function > SSB/CW Synchronous Tuning",
+  "values": "00=OFF, 01=ON"
+ },
+ "0070": {
+  "name": "SET > Function > CW Normal Side",
+  "values": "00=LSB, 01=USB"
+ },
+ "0071": {
+  "name": "SET > Function > Charging (Power ON)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0072": {
+  "name": "SET > Function > USB Power Input (Phone, Tablet, PC)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0073": {
+  "name": "SET > Function > Power OFF Setting (for Remote Control)",
+  "values": "00=Shutdown only, 01=Standby/Shutdown"
+ },
+ "0074": {
+  "name": "SET > Function > Remote MIC Key > [A]"
+ },
+ "0075": {
+  "name": "SET > Function > Remote MIC Key > [B]"
+ },
+ "0076": {
+  "name": "SET > Function > Remote MIC Key > []"
+ },
+ "0077": {
+  "name": "SET > Function > Remote MIC Key > []"
+ },
+ "0078": {
+  "name": "SET > Function > Remote MIC Key > Mode Select (SSB)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0079": {
+  "name": "SET > Function > Remote MIC Key > Mode Select (CW)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0080": {
+  "name": "SET > Function > Remote MIC Key > Mode Select (RTTY)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0081": {
+  "name": "SET > Function > Remote MIC Key > Mode Select (AM)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0082": {
+  "name": "SET > Function > Remote MIC Key > Mode Select (FM)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0083": {
+  "name": "SET > Function > Remote MIC Key > Mode Select (DV)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0084": {
+  "name": "SET > Function > Remote MIC Key > Mode Select (WFM)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0085": {
+  "name": "SET > Function > Keyboard Type",
+  "values": "00=Ten-key, 01=Full Keyboard"
+ },
+ "0086": {
+  "name": "SET > Function > Full Keyboard Layout",
+  "values": "00=English, 01=German, 02=French"
+ },
+ "0087": {
+  "name": "SET > Function > Screen Capture [POWER] Switch",
+  "values": "00=OFF, 01=ON"
+ },
+ "0088": {
+  "name": "SET > Function > Screen Capture File Type",
+  "values": "00=PNG, 01=BMP"
+ },
+ "0089": {
+  "name": "SET > Function > REF Adjust",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0090": {
+  "name": "SET > DV Set > Standby Beep",
+  "values": "00=OFF, 01=ON, 02=ON (to me:High Tone), 03=ON (to me:Alarm/High Tone)"
+ },
+ "0091": {
+  "name": "SET > DV Set > Auto Reply",
+  "values": "00=OFF, 01=ON, 02=Voice, 03=Position"
+ },
+ "0092": {
+  "name": "SET > DV Set > DV Data TX",
+  "values": "00=PTT, 01=Auto"
+ },
+ "0093": {
+  "name": "SET > DV Set > DV Fast Data > Fast Data",
+  "values": "00=OFF, 01=ON"
+ },
+ "0094": {
+  "name": "SET > DV Set > DV Fast Data > GPS Data Speed",
+  "values": "00=Slow, 01=Fast"
+ },
+ "0095": {
+  "name": "SET > DV Set > DV Fast Data > TX Delay (PTT)",
+  "values": "00=OFF, 01=1sec ~ 10=10sec"
+ },
+ "0096": {
+  "name": "SET > DV Set > Digital Monitor",
+  "values": "00=Auto, 01=Digital, 02=Analog"
+ },
+ "0097": {
+  "name": "SET > DV Set > Digital Repeater Set",
+  "values": "00=OFF, 01=ON"
+ },
+ "0098": {
+  "name": "SET > DV Set > DV Auto Detect",
+  "values": "00=OFF, 01=ON"
+ },
+ "0099": {
+  "name": "SET > DV Set > RX Record (RPT)",
+  "values": "00=ALL, 01=Latest Only"
+ },
+ "0100": {
+  "name": "SET > DV Set > BK",
+  "values": "00=OFF, 01=ON"
+ },
+ "0101": {
+  "name": "SET > DV Set > EMR",
+  "values": "00=OFF, 01=ON"
+ },
+ "0102": {
+  "name": "SET > DV Set > EMR AF Level",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0103": {
+  "name": "SET > QSO/RX Log > QSO Log",
+  "values": "00=OFF, 01=ON"
+ },
+ "0104": {
+  "name": "SET > QSO/RX Log > RX History Log",
+  "values": "00=OFF, 01=ON"
+ },
+ "0105": {
+  "name": "SET > QSO/RX Log > CSV Format > Separator/Decimal",
+  "values": "00=Separator is “ , ” and Decimal is “ . ,” 01=Separator is “ ; ” and Decimal is “ . ,” 02=Separator is “ ; ” and Decimal is “ , ”"
+ },
+ "0106": {
+  "name": "SET > QSO/RX Log > CSV Format > Date",
+  "values": "00=“yyyy/mm/dd,” 01=“mm/dd/yyyy,” 02=“dd/mm/yyyy”"
+ },
+ "0107": {
+  "name": "SET > Connectors > SP Jack Function",
+  "values": "00=Speaker, 01=Phone, 02=Phone (L+R)"
+ },
+ "0108": {
+  "name": "SET > Connectors > Phones Level",
+  "values": "00=–15 ~ 30=+15"
+ },
+ "0109": {
+  "name": "SET > Connectors > USB AF/IF Output > Output Select",
+  "values": "00=AF, 01=IF"
+ },
+ "0110": {
+  "name": "SET > Connectors > USB AF/IF Output > AF Output Level",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0111": {
+  "name": "SET > Connectors > USB AF/IF Output > AF SQL",
+  "values": "00=OFF (Open), 01=ON"
+ },
+ "0112": {
+  "name": "SET > Connectors > USB AF/IF Output > AF Beep/Speech... Output",
+  "values": "00=OFF, 01=ON"
+ },
+ "0113": {
+  "name": "SET > Connectors > USB AF/IF Output > IF Output Level",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0114": {
+  "name": "SET > Connectors > WLAN AF/IF Output > Output Select",
+  "values": "00=AF, 01=IF"
+ },
+ "0115": {
+  "name": "SET > Connectors > WLAN AF/IF Output > AF SQL",
+  "values": "00=OFF (Open), 01=ON"
+ },
+ "0116": {
+  "name": "SET > Connectors > MOD Input > USB MOD Level",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0117": {
+  "name": "SET > Connectors > MOD Input > WLAN MOD Level",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0118": {
+  "name": "SET > Connectors > MOD Input > DATA OFF MOD",
+  "values": "00=MIC, 01=USB, 02=MIC, USB, 03=WLAN"
+ },
+ "0119": {
+  "name": "SET > Connectors > MOD Input > DATA MOD",
+  "values": "00=MIC, 01=USB, 02=MIC, USB, 03=WLAN"
+ },
+ "0120": {
+  "name": "SET > Connectors > SEND Output > HF",
+  "values": "00=OFF, 01=ON"
+ },
+ "0121": {
+  "name": "SET > Connectors > SEND Output > 50M",
+  "values": "00=OFF, 01=ON"
+ },
+ "0123": {
+  "name": "SET > Connectors > SEND Output > 144M",
+  "values": "00=OFF, 01=ON"
+ },
+ "0124": {
+  "name": "SET > Connectors > SEND Output > 430M",
+  "values": "00=OFF, 01=ON"
+ },
+ "0125": {
+  "name": "SET > Connectors > USB SEND/Keying > USB SEND",
+  "values": "00=OFF, 01=USB (A) DTR, 02=USB (A) RTS, 03=USB (B) DTR, 04=USB (B) RTS"
+ },
+ "0126": {
+  "name": "SET > Connectors > USB SEND/Keying > USB Keying (CW)",
+  "values": "00=OFF, 01=USB (A) DTR, 02=USB (A) RTS, 03=USB (B) DTR, 04=USB (B) RTS"
+ },
+ "0127": {
+  "name": "SET > Connectors > USB SEND/Keying > USB Keying (RTTY)",
+  "values": "00=OFF, 01=USB (A) DTR, 02=USB (A) RTS, 03=USB (B) DTR, 04=USB (B) RTS"
+ },
+ "0128": {
+  "name": "SET > Connectors > External Keypad > VOICE",
+  "values": "00=OFF, 01=ON"
+ },
+ "0129": {
+  "name": "SET > Connectors > External Keypad > KEYER",
+  "values": "00=OFF, 01=ON"
+ },
+ "0130": {
+  "name": "SET > Connectors > External Keypad > RTTY",
+  "values": "00=OFF, 01=ON"
+ },
+ "0131": {
+  "name": "SET > Connectors > CI-V > CI-V Transceive",
+  "values": "00=OFF, 01=ON"
+ },
+ "0132": {
+  "name": "SET > Connectors > CI-V > CI-V USB Echo Back",
+  "values": "00=OFF, 01=ON"
+ },
+ "0133": {
+  "name": "SET > Connectors > USB (B) Function > USB (B) Function",
+  "values": "00=OFF, 01=RTTY Decode, 02=DV Data, 03=Weather"
+ },
+ "0134": {
+  "name": "SET > Connectors > USB (B) Function > GPS Out",
+  "values": "00=OFF, 01=ON"
+ },
+ "0135": {
+  "name": "SET > Connectors > MIC Jack 8V Output",
+  "values": "00=OFF, 01=ON"
+ },
+ "0136": {
+  "name": "SET > Display > LCD Backlight",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0137": {
+  "name": "SET > Display > LCD Backlight Auto Adjust",
+  "values": "00=OFF, 01=ON"
+ },
+ "0138": {
+  "name": "SET > Display > Screen Saver (Battery Pack)",
+  "values": "00=OFF, 01=1min, 02=2min, 03=5min, 04=15min, 05=30min, 06=60min"
+ },
+ "0139": {
+  "name": "SET > Display > Screen Saver (DC 13.8 V)",
+  "values": "00=OFF, 01=1min, 02=2min, 03=5min, 04=15min, 05=30min, 06=60min"
+ },
+ "0140": {
+  "name": "SET > Display > Screen OFF [POWER] Switch",
+  "values": "00=OFF, 01=ON"
+ },
+ "0141": {
+  "name": "SET > Display > RX LED",
+  "values": "00=OFF, 01=ON"
+ },
+ "0142": {
+  "name": "SET > Display > Meter Peak Hold",
+  "values": "00=OFF, 01=ON"
+ },
+ "0143": {
+  "name": "SET > Display > Memory Name",
+  "values": "00=OFF, 01=ON"
+ },
+ "0144": {
+  "name": "SET > Display > Group Name Popup",
+  "values": "00=OFF, 01=ON"
+ },
+ "0145": {
+  "name": "SET > Display > RX Call Sign Display",
+  "values": "00=OFF, 01=Normal, 02=RX Hold, 03=Hold"
+ },
+ "0146": {
+  "name": "SET > Display > RX Position Indicator",
+  "values": "00=OFF, 01=ON"
+ },
+ "0147": {
+  "name": "SET > Display > RX Position Display",
+  "values": "00=OFF, 01=ON"
+ },
+ "0148": {
+  "name": "SET > Display > RX Position Display Timer",
+  "values": "00=5sec, 01=10sec, 02=15sec, 03=30sec, 04=Hold"
+ },
+ "0149": {
+  "name": "SET > Display > Reply Position Display",
+  "values": "00=OFF, 01=ON"
+ },
+ "0150": {
+  "name": "SET > Display > RX Picture Indicator",
+  "values": "00=OFF, 01=ON"
+ },
+ "0151": {
+  "name": "SET > Display > DV RX Backlight",
+  "values": "00=OFF, 01=ON"
+ },
+ "0152": {
+  "name": "SET > Display > TX Call Sign Display",
+  "values": "00=OFF, 01=Your Call Sign, 02=My Call Sign"
+ },
+ "0153": {
+  "name": "SET > Display > Scroll Speed",
+  "values": "00=Slow, 01=Fast"
+ },
+ "0154": {
+  "name": "SET > Display > Opening Message",
+  "values": "00=OFF, 01=ON"
+ },
+ "0155": {
+  "name": "SET > Display > Power ON Check",
+  "values": "00=OFF, 01=ON"
+ },
+ "0156": {
+  "name": "SET > Display > Display Unit > Latitude/Longitude",
+  "values": "00=ddd°mm.mm′, 01=ddd°mm′ss″"
+ },
+ "0157": {
+  "name": "SET > Display > Display Unit > Altitude/Distance",
+  "values": "00=m, 01=ft/mi"
+ },
+ "0158": {
+  "name": "SET > Display > Display Unit > Speed",
+  "values": "00=km/h, 01=mph, 02=knots"
+ },
+ "0159": {
+  "name": "SET > Display > Display Unit > Temperature",
+  "values": "00=°C, 01=°F"
+ },
+ "0160": {
+  "name": "SET > Display > Display Unit > Barometric",
+  "values": "00=hPa, 01=mb, 02=mmHg, 03=inHg"
+ },
+ "0161": {
+  "name": "SET > Display > Display Unit > Rainfall",
+  "values": "00=mm, 01=inch"
+ },
+ "0162": {
+  "name": "SET > Display > Display Unit > Wind Speed",
+  "values": "00=m/s, 01=km/h, 02=mph, 03=knots"
+ },
+ "0163": {
+  "name": "SET > Display > Display Language",
+  "values": "00=English, 01=Japanese"
+ },
+ "0164": {
+  "name": "SET > Display > System Language",
+  "values": "00=English, 01=Japanese"
+ },
+ "0165": {
+  "name": "SET > Display > Date/Time > Date",
+  "values": "20000101=2000/1/1 ~ 20991231=2099/12/31"
+ },
+ "0166": {
+  "name": "SET > Display > Date/Time > Time",
+  "values": "0000=00:00 ~ 2359=23:59"
+ },
+ "0167": {
+  "name": "SET > Display > Date/Time > NTP Function",
+  "values": "00=OFF, 01=ON"
+ },
+ "0168": {
+  "name": "SET > Display > Date/Time > NTP Server Address",
+  "values": "Up to 64 characters"
+ },
+ "0169": {
+  "name": "SET > Display > Date/Time > GPS Time Correct",
+  "values": "00=OFF, 01=Auto"
+ },
+ "0170": {
+  "name": "SET > Display > UTC Offset"
+ },
+ "0171": {
+  "name": "SET > SD Card > Import/Export > CSV Format > Separator/Decimal",
+  "values": "00=Separator is “ , ” and Decimal is “ . ,” 01=Separator is “ ; ” and Decimal is “ . ,” 02=Separator is “ ; ” and Decimal is “ , ”"
+ },
+ "0172": {
+  "name": "SET > SD Card > Import/Export > CSV Format > Date",
+  "values": "00=“yyyy/mm/dd,” 01=“mm/dd/yyyy,” 02=“dd/mm/yyyy”"
+ },
+ "0173": {
+  "name": "SCOPE > SCOPE SET > Scope during Tx (CENTER Type)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0174": {
+  "name": "SCOPE > SCOPE SET > Max Hold",
+  "values": "00=OFF, 01=10s Hold, 02=ON"
+ },
+ "0175": {
+  "name": "SCOPE > SCOPE SET > CENTER Type Display",
+  "values": "00=Filter Center, 01=Carrier Point Center, 02=Carrier Point Center (Abs. Freq.)"
+ },
+ "0176": {
+  "name": "SCOPE > SCOPE SET > Marker Position (FIX Type)",
+  "values": "00=Filter Center, 01=Carrier Point"
+ },
+ "0177": {
+  "name": "SCOPE > SCOPE SET > VBW",
+  "values": "00=Narrow, 01=Wide"
+ },
+ "0178": {
+  "name": "SCOPE > SCOPE SET > Averaging",
+  "values": "00=OFF, 01=2, 02=3, 03=4"
+ },
+ "0179": {
+  "name": "SCOPE > SCOPE SET > Waveform Type",
+  "values": "00=Fill, 01=Fill+Line"
+ },
+ "0180": {
+  "name": "SCOPE > SCOPE SET > Waveform Color (Current)"
+ },
+ "0181": {
+  "name": "SCOPE > SCOPE SET > Waveform Color (Line)"
+ },
+ "0182": {
+  "name": "SCOPE > SCOPE SET > Waveform Color (Max Hold)"
+ },
+ "0183": {
+  "name": "SCOPE > SCOPE SET > Waterfall Display",
+  "values": "00=OFF, 01=ON"
+ },
+ "0184": {
+  "name": "SCOPE > SCOPE SET > Waterfall Speed",
+  "values": "00=Slow, 01=Mid, 02=Fast"
+ },
+ "0185": {
+  "name": "SCOPE > SCOPE SET > Waterfall Size (Expand Screen)",
+  "values": "00=Small, 01=Mid, 02=Large"
+ },
+ "0186": {
+  "name": "SCOPE > SCOPE SET > Waterfall Peak Color Level",
+  "values": "00=Grid1 ~ 07=Grid8"
+ },
+ "0187": {
+  "name": "SCOPE > SCOPE SET > Waterfall Marker Auto-hide",
+  "values": "00=OFF, 01=ON"
+ },
+ "0188": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 0.03 - 1.60 > No.1"
+ },
+ "0189": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 0.03 - 1.60 > No.2"
+ },
+ "0190": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 0.03 - 1.60 > No.3"
+ },
+ "0191": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 1.60 - 2.00 > No.1"
+ },
+ "0192": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 1.60 - 2.00 > No.2"
+ },
+ "0193": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 1.60 - 2.00 > No.3"
+ },
+ "0194": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 2.00 - 6.00 > No.1"
+ },
+ "0195": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 2.00 - 6.00 > No.2"
+ },
+ "0196": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 2.00 - 6.00 > No.3"
+ },
+ "0197": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 6.00 - 8.00 > No.1"
+ },
+ "0198": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 6.00 - 8.00 > No.2"
+ },
+ "0199": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 6.00 - 8.00 > No.3"
+ },
+ "0200": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 8.00 - 11.00 > No.1"
+ },
+ "0201": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 8.00 - 11.00 > No.2"
+ },
+ "0202": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 8.00 - 11.00 > No.3"
+ },
+ "0203": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 11.00 - 15.00 > No.1"
+ },
+ "0204": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 11.00 - 15.00 > No.2"
+ },
+ "0205": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 11.00 - 15.00 > No.3"
+ },
+ "0206": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 15.00 - 20.00 > No.1"
+ },
+ "0207": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 15.00 - 20.00 > No.2"
+ },
+ "0208": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 15.00 - 20.00 > No.3"
+ },
+ "0209": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 20.00 - 22.00 > No.1"
+ },
+ "0210": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 20.00 - 22.00 > No.2"
+ },
+ "0211": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 20.00 - 22.00 > No.3"
+ },
+ "0212": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 22.00 - 26.00 > No.1"
+ },
+ "0213": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 22.00 - 26.00 > No.2"
+ },
+ "0214": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 22.00 - 26.00 > No.3"
+ },
+ "0215": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 26.00 - 30.00 > No.1"
+ },
+ "0216": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 26.00 - 30.00 > No.2"
+ },
+ "0217": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 26.00 - 30.00 > No.3"
+ },
+ "0218": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 30.00 - 45.00 > No.1"
+ },
+ "0219": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 30.00 - 45.00 > No.2"
+ },
+ "0220": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 30.00 - 45.00 > No.3"
+ },
+ "0221": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 45.00 - 60.00 > No.1"
+ },
+ "0222": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 45.00 - 60.00 > No.2"
+ },
+ "0223": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 45.00 - 60.00 > No.3"
+ },
+ "0224": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 60.00 - 74.80 > No.1"
+ },
+ "0225": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 60.00 - 74.80 > No.2"
+ },
+ "0226": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 60.00 - 74.80 > No.3"
+ },
+ "0227": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 74.80 - 108.00 > No.1"
+ },
+ "0228": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 74.80 - 108.00 > No.2"
+ },
+ "0229": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 74.80 - 108.00 > No.3"
+ },
+ "0230": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 108.00 - 137.00 > No.1"
+ },
+ "0231": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 108.00 - 137.00 > No.2"
+ },
+ "0232": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 108.00 - 137.00 > No.3"
+ },
+ "0233": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 137.00 - 200.00 > No.1"
+ },
+ "0234": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 137.00 - 200.00 > No.2"
+ },
+ "0235": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 137.00 - 200.00 > No.3"
+ },
+ "0236": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 400.00 - 470.00 > No.1"
+ },
+ "0237": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 400.00 - 470.00 > No.2"
+ },
+ "0238": {
+  "name": "SCOPE > SCOPE SET > FIX Edges > 400.00 - 470.00 > No.3"
+ },
+ "0239": {
+  "name": "SCOPE > SCOPE SET > FFT Scope Waveform Type",
+  "values": "00=Line, 01=Fill"
+ },
+ "0240": {
+  "name": "SCOPE > SCOPE SET > FFT Scope Waveform Color"
+ },
+ "0241": {
+  "name": "SCOPE > SCOPE SET > FFT Scope Waterfall Display",
+  "values": "00=OFF, 01=ON"
+ },
+ "0242": {
+  "name": "SCOPE > SCOPE SET > Oscilloscope Waveform Color"
+ },
+ "0243": {
+  "name": "VOICE > TX LEVEL",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0244": {
+  "name": "VOICE > VOICE TX SET > Auto Monitor",
+  "values": "00=OFF, 01=ON"
+ },
+ "0245": {
+  "name": "VOICE > VOICE TX SET > Repeat Time",
+  "values": "01=1sec ~ 15=15sec"
+ },
+ "0246": {
+  "name": "KEYER > KEYER 001 > Number Style",
+  "values": "00=Normal, 01=190→ANO, 02=190→ANT, 03=90→NO, 04=90→NT"
+ },
+ "0247": {
+  "name": "KEYER > KEYER 001 > Count Up Trigger",
+  "values": "01=M1 ~ 08=M8"
+ },
+ "0248": {
+  "name": "KEYER > KEYER 001 > Present Number",
+  "values": "0001=1 ~ 9999=9999"
+ },
+ "0249": {
+  "name": "KEYER > CW-KEY SET > Side Tone Level",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0250": {
+  "name": "KEYER > CW-KEY SET > Side Tone Level Limit",
+  "values": "00=OFF, 01=ON"
+ },
+ "0251": {
+  "name": "KEYER > CW-KEY SET > Keyer Repeat Time",
+  "values": "01=1sec ~ 60=60sec"
+ },
+ "0252": {
+  "name": "KEYER > CW-KEY SET > Dot/Dash Ratio",
+  "values": "28=1:1:2.8 ~ 45=1:1:4.5 in 0.1 steps"
+ },
+ "0253": {
+  "name": "KEYER > CW-KEY SET > Rise Time",
+  "values": "00=2ms, 01=4ms, 02=6ms, 03=8ms"
+ },
+ "0254": {
+  "name": "KEYER > CW-KEY SET > Paddle Polarity",
+  "values": "00=Normal, 01=Reverse"
+ },
+ "0255": {
+  "name": "KEYER > CW-KEY SET > Key Type",
+  "values": "00=Straight, 01=Bug, 02=Paddle"
+ },
+ "0256": {
+  "name": "KEYER > CW-KEY SET > MIC Up/Down Keyer",
+  "values": "00=OFF, 01=ON (UP/DOWN), 02=ON (A/B)"
+ },
+ "0257": {
+  "name": "DECODE > RTTY DECODE SET > FFT Scope Averaging",
+  "values": "00=OFF, 01=2, 02=3, 03=4"
+ },
+ "0258": {
+  "name": "DECODE > RTTY DECODE SET > FFT Scope Waveform Color"
+ },
+ "0259": {
+  "name": "DECODE > RTTY DECODE SET > Decode USOS",
+  "values": "00=OFF, 01=ON"
+ },
+ "0260": {
+  "name": "DECODE > RTTY DECODE SET > Decode New Line Code",
+  "values": "00=CR,LF,CR+LF, 01=CR+LF"
+ },
+ "0261": {
+  "name": "DECODE > RTTY DECODE SET > TX USOS",
+  "values": "00=OFF, 01=ON"
+ },
+ "0262": {
+  "name": "DECODE > RTTY DECODE SET > Font Color (Receive)"
+ },
+ "0263": {
+  "name": "DECODE > RTTY DECODE SET > Font Color (Transmit)"
+ },
+ "0264": {
+  "name": "DECODE > RTTY DECODE LOG > Decode Log",
+  "values": "00=OFF, 01=ON"
+ },
+ "0265": {
+  "name": "DECODE > RTTY DECODE LOG > Log Set > File Type",
+  "values": "00=Text, 01=HTML"
+ },
+ "0266": {
+  "name": "DECODE > RTTY DECODE LOG > Log Set > Time Stamp",
+  "values": "00=OFF, 01=ON"
+ },
+ "0267": {
+  "name": "DECODE > RTTY DECODE LOG > Log Set > Time Stamp (Time)",
+  "values": "00=Local, 01=UTC"
+ },
+ "0268": {
+  "name": "DECODE > RTTY DECODE LOG > Log Set > Time Stamp (Frequency)",
+  "values": "00=OFF, 01=ON"
+ },
+ "0269": {
+  "name": "RECORD > Recorder Set > TX REC Audio",
+  "values": "00=Direct, 01= Monitor"
+ },
+ "0270": {
+  "name": "RECORD > Recorder Set > RX REC Condition",
+  "values": "00=Always, 01=Squelch Auto"
+ },
+ "0271": {
+  "name": "RECORD > Recorder Set > File Split",
+  "values": "00=OFF, 01=ON"
+ },
+ "0272": {
+  "name": "RECORD > Recorder Set > PTT Auto REC",
+  "values": "00=OFF, 01=ON"
+ },
+ "0273": {
+  "name": "RECORD > Recorder Set > PRE-REC for PTT Auto REC",
+  "values": "00=OFF, 01=5sec, 02=10sec, 03=15sec"
+ },
+ "0274": {
+  "name": "RECORD > Player Set > Skip Time",
+  "values": "00=3sec, 01=5sec, 02=10sec, 03=30sec"
+ },
+ "0275": {
+  "name": "SCAN > SCAN SET > SCAN Speed",
+  "values": "00=Slow, 01=Fast"
+ },
+ "0276": {
+  "name": "SCAN > SCAN SET > SCAN Resume",
+  "values": "00=OFF, 01=ON"
+ },
+ "0277": {
+  "name": "SCAN > SCAN SET > Pause Timer",
+  "values": "00=2sec ~ 09=20sec in 2 seconds, 10=HOLD"
+ },
+ "0278": {
+  "name": "SCAN > SCAN SET > Resume Timer",
+  "values": "00=0sec ~ 05=5sec, 06=HOLD"
+ },
+ "0279": {
+  "name": "SCAN > SCAN SET > Temporary Skip Timer",
+  "values": "00=5min, 01=10min, 02=15min, 03=While Scanning, 04=While Powered ON"
+ },
+ "0280": {
+  "name": "SCAN > SCAN SET > MAIN DIAL Operation (SCAN)",
+  "values": "00=OFF, 01=Up/Down"
+ },
+ "0281": {
+  "name": "GPS > GPS Set > GPS Select",
+  "values": "00=OFF, 01=ON, 02=Manual"
+ },
+ "0282": {
+  "name": "GPS > GPS Set > GPS Option > SBAS",
+  "values": "00=OFF, 01=ON"
+ },
+ "0283": {
+  "name": "GPS > GPS Set > GPS Option > GLONASS",
+  "values": "00=OFF, 01=ON"
+ },
+ "0284": {
+  "name": "GPS > GPS Set > GPS Option > Power Save",
+  "values": "00=OFF, 01=1min, 02=2min, 03=4min, 04=8min, 05=Auto"
+ },
+ "0285": {
+  "name": "GPS > GPS Set > GPS Option > Satellite Information Out",
+  "values": "00=GPS/QZSS/GLONASS, 01=GPS Only"
+ },
+ "0286": {
+  "name": "GPS > GPS Set > Manual Position"
+ },
+ "0287": {
+  "name": "GPS > GPS TX Mode",
+  "values": "00=OFF, 01=D-PRS, 02=NMEA"
+ },
+ "0288": {
+  "name": "GPS > GPS TX Mode > D-PRS > Unproto Address",
+  "values": "Up to 56 characters"
+ },
+ "0289": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format",
+  "values": "00=Position, 01=Object, 02=Item, 03=Weather"
+ },
+ "0290": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Symbol",
+  "values": "00=No.1, 01=No.2, 02=No.3, 03=No.4"
+ },
+ "0291": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Symbol No.1 (2 characters)"
+ },
+ "0292": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Symbol No.2 (2 characters)"
+ },
+ "0293": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Symbol No.3 (2 characters)"
+ },
+ "0294": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Symbol No.4 (2 characters)"
+ },
+ "0295": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > SSID",
+  "values": "00= - - -, 01=(- 0), 02= -1 ~ 16= -15, 17= -A ~ 42=-Z"
+ },
+ "0296": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Comment",
+  "values": "00=No.1, 01=No.2, 02=No.3, 03=No.4"
+ },
+ "0297": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Comment No.1",
+  "values": "Up to 43 characters"
+ },
+ "0298": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Comment No.2",
+  "values": "Up to 43 characters"
+ },
+ "0299": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Comment No.3",
+  "values": "Up to 43 characters"
+ },
+ "0300": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Comment No.4",
+  "values": "Up to 43 characters"
+ },
+ "0301": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Time Stamp",
+  "values": "00=OFF, 01=DHM, 02=HMS"
+ },
+ "0302": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Altitude",
+  "values": "00=OFF, 01=ON"
+ },
+ "0303": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Data Extension",
+  "values": "00=OFF, 01=Course/Speed, 02=Power/Height/Gain/Directivity"
+ },
+ "0304": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Power",
+  "values": "00=0W, 01=1W, 02=4W, 03=9W, 04=16W, 05=25W, 06=36W, 07=49W, 08=64W, 09=81W"
+ },
+ "0305": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Height",
+  "values": "00=3m, 01=6m, 02=12m, 03=24m, 04=49m, 05=98m, 06=195m, 07=390m, 08=780m, 09=1561m"
+ },
+ "0306": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Gain",
+  "values": "00=0dB ~ 09=9dB"
+ },
+ "0307": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Position > Directivity",
+  "values": "00=Omni, 01=45ºNE, 02=90ºE, 03=135ºSE, 04=180ºS, 05=225ºSW, 06=270ºW, 07=315ºNW, 08=360ºN"
+ },
+ "0308": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Object Name",
+  "values": "Up to 9 characters"
+ },
+ "0309": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Data Type",
+  "values": "00=Live Object, 01=Kill Object"
+ },
+ "0310": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Symbol (2 characters)"
+ },
+ "0311": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Comment",
+  "values": "Up to 43 characters"
+ },
+ "0312": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Position"
+ },
+ "0313": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Data Extension",
+  "values": "00=OFF, 01=Course/Speed, 02=Power/Height/Gain/Directivity"
+ },
+ "0314": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Course",
+  "values": "000=0º ~ 360=360º"
+ },
+ "0315": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Speed",
+  "values": "0000=0km/h ~ 1850=1850km/h"
+ },
+ "0316": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Power",
+  "values": "00=0W, 01=1W, 02=4W, 03=9W, 04=16W, 05=25W, 06=36W, 07=49W, 08=64W, 09=81W"
+ },
+ "0317": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Height",
+  "values": "00=3m, 01=6m, 02=12m, 03=24m, 04=49m, 05=98m, 06=195m, 07=390m, 08=780m, 09=1561m"
+ },
+ "0318": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Gain",
+  "values": "00=0dB ~ 09=9dB"
+ },
+ "0319": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Directivity",
+  "values": "00=Omni, 01=45ºNE, 02=90ºE, 03=135ºSE, 04=180ºS, 05=225ºSW, 06=270ºW, 07=315ºNW, 08=360ºN"
+ },
+ "0320": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > SSID",
+  "values": "00= - - -, 01=(- 0), 02= -1 ~ 16= -15, 17= -A ~ 42= -Z"
+ },
+ "0321": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Time Stamp",
+  "values": "00=DHM, 01=HMS"
+ },
+ "0322": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Item Name",
+  "values": "Up to 9 characters"
+ },
+ "0323": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Data Type",
+  "values": "00=Live Item, 01=Killed Item"
+ },
+ "0324": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Symbol (2 characters)"
+ },
+ "0325": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Comment",
+  "values": "Up to 43 characters"
+ },
+ "0326": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Position"
+ },
+ "0327": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Data Extension",
+  "values": "00=OFF, 01=Course/Speed, 02=Power/Height/Gain/Directivity"
+ },
+ "0328": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Course",
+  "values": "000 ~ 360=0º ~ 360º"
+ },
+ "0329": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Speed",
+  "values": "0000=0km/h ~ 1850=1850km/h"
+ },
+ "0330": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Power",
+  "values": "00=0W, 01=1W, 02=4W, 03=9W, 04=16W, 05=25W, 06=36W, 07=49W, 08=64W, 09=81W"
+ },
+ "0331": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Height",
+  "values": "00=3m, 01=6m, 02=12m, 03=24m, 04=49m, 05=98m, 06=195m, 07=390m, 08=780m, 09=1561m"
+ },
+ "0332": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Gain",
+  "values": "00=0dB ~ 09=9dB"
+ },
+ "0333": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > Directivity",
+  "values": "00=Omni, 01=45ºNE, 02=90ºE, 03=135ºSE, 04=180ºS, 05=225ºSW, 06=270ºW, 07=315ºNW, 08=360ºN"
+ },
+ "0334": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Object > SSID",
+  "values": "00= - - -, 01=(- 0), 02= -1 ~ 16= -15, 17= -A ~ 42= -Z"
+ },
+ "0335": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Weather > Symbol (2 characters)"
+ },
+ "0336": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Weather > SSID",
+  "values": "00= - - -, 01=(- 0), 02= -1 ~ 16= -15, 17= -A ~ 42= -Z"
+ },
+ "0337": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Weather > Comment",
+  "values": "Up to 43 characters"
+ },
+ "0338": {
+  "name": "GPS > GPS TX Mode > D-PRS > TX Format > Weather > Time Stamp",
+  "values": "00=OFF, 01=DHM, 02=HMS"
+ },
+ "0339": {
+  "name": "GPS > GPS TX Mode > NMEA > GPS Sentence > RMC",
+  "values": "00=OFF, 01=ON"
+ },
+ "0340": {
+  "name": "GPS > GPS TX Mode > NMEA > GPS Sentence > GGA",
+  "values": "00=OFF, 01=ON"
+ },
+ "0341": {
+  "name": "GPS > GPS TX Mode > NMEA > GPS Sentence > GLL",
+  "values": "00=OFF, 01=ON"
+ },
+ "0342": {
+  "name": "GPS > GPS TX Mode > NMEA > GPS Sentence > GSA",
+  "values": "00=OFF, 01=ON"
+ },
+ "0343": {
+  "name": "GPS > GPS TX Mode > NMEA > GPS Sentence > VTG",
+  "values": "00=OFF, 01=ON"
+ },
+ "0344": {
+  "name": "GPS > GPS TX Mode > NMEA > GPS Sentence > GSV",
+  "values": "00=OFF, 01=ON"
+ },
+ "0345": {
+  "name": "GPS > GPS TX Mode > NMEA > GPS Message",
+  "values": "Up to 20 characters"
+ },
+ "0346": {
+  "name": "GPS > GPS Alarm > Alarm Area (Group)"
+ },
+ "0347": {
+  "name": "GPS > GPS Alarm > Alarm Area (RX/ Memory)",
+  "values": "00=Limited, 01=Extended, 02=Both"
+ },
+ "0348": {
+  "name": "GPS > GPS Logger > GPS Logger",
+  "values": "00=OFF, 01=ON"
+ },
+ "0349": {
+  "name": "GPS > GPS Logger > Record Interval",
+  "values": "00=1sec, 01=5sec, 02=10sec, 03=30sec, 04=1min, 05=5min, 06=10min"
+ },
+ "0350": {
+  "name": "GPS > GPS Logger > Record Sentence > RMC",
+  "values": "00=OFF, 01=ON"
+ },
+ "0351": {
+  "name": "GPS > GPS Logger > Record Sentence > GGA",
+  "values": "00=OFF, 01=ON"
+ },
+ "0352": {
+  "name": "GPS > GPS Logger > Record Sentence > VTG",
+  "values": "00=OFF, 01=ON"
+ },
+ "0353": {
+  "name": "GPS > GPS Logger > Record Sentence > GSA",
+  "values": "00=OFF, 01=ON"
+ },
+ "0354": {
+  "name": "GPS > GPS Auto TX",
+  "values": "00=OFF, 01=30sec, 02=1min, 03=3min, 04=5min, 05=10min, 06=30min"
+ },
+ "0355": {
+  "name": "DTMF > DTMF SET > DTMF Speed",
+  "values": "00=100ms, 01=200ms, 02=300ms, 03=500ms"
+ },
+ "0356": {
+  "name": "NB > NB LEVEL",
+  "values": "0000=0% ~ 0255=100%"
+ },
+ "0357": {
+  "name": "NB > NB DEPTH",
+  "values": "00=1 ~ 09=10"
+ },
+ "0358": {
+  "name": "NB > NB WIDTH",
+  "values": "0000=1 ~ 0255=100"
+ },
+ "0359": {
+  "name": "NB > VOX DELAY",
+  "values": "00=0.0s ~ 20=2.0s in 0.1s steps"
+ },
+ "0360": {
+  "name": "NB > VOICE DELAY",
+  "values": "00=OFF, 01=SHORT, 02=MID, 03=LONG"
+ },
+ "0361": {
+  "name": "CD > Call Sign Display/ Name Display",
+  "values": "00=Call Sign Display, 01=Name Display"
+ },
+ "0362": {
+  "name": "GPS Position > Compass Direction",
+  "values": "00=Heading Up, 01=North Up, 02=South Up"
+ }
+}

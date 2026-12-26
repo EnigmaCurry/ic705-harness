@@ -261,6 +261,17 @@ class Harness(unittest.TestCase):
         self.assertIn("Already matches", self.run_cli("preset", "restore", "club")[0])
         self.assertEqual(self.fake.selected, "080005")
 
+    def test_menu_names(self):
+        self.assertEqual(civ.key_name("1a050125"), "0125 SET > Connectors > USB SEND/Keying > USB SEND")
+        self.assertEqual(civ.menu_meaning("0125", "02"), "USB (A) RTS")
+        self.assertEqual(civ.menu_meaning("0043", "05"), "30 min")
+        self.fake.store["1a050125"] = b"\x02"
+        out, err = self.run_cli("menu", "usb", "send")
+        self.assertIsNone(err, out)
+        self.assertIn("0125  SET > Connectors > USB SEND/Keying > USB SEND: 02 (USB (A) RTS)", out)
+        self.run_cli("menu", "125", "00")
+        self.assertEqual(self.fake.store["1a050125"], b"\x00")
+
     def test_scope(self):
         out, err = self.run_cli("scope", "--seconds", "0.5")
         self.assertIsNone(err, out)

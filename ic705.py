@@ -41,6 +41,7 @@ def port_path(args, cfg):
 
 
 OPEN_PORTS = []
+KEYING_ITEMS = ("0125", "0126", "0127")   # USB SEND, USB Keying (CW), USB Keying (RTTY)
 
 ACCESS_HELP = """\
 No permission to open {path}.
@@ -72,6 +73,14 @@ def open_radio(args, cfg, check=True):
     except CivError:
         sys.exit(f"The radio does not answer on {path}. Check that it is switched on and that "
                  "its CI-V address is A4h (MENU > SET > Connectors > CI-V).")
+    if port.raised:
+        wired = [f"{civ.menu_items().get(n, {}).get('name', n).split(' > ')[-1]} = {civ.menu_meaning(n, v.hex()) or v.hex()}"
+                 for n in KEYING_ITEMS if (v := radio.read(bytes.fromhex("1a05" + n))) and v != b"\x00"]
+        if wired:
+            print("Warning: opening the serial port raised RTS and DTR for a moment, and the radio is set to "
+                  f"act on them ({'; '.join(wired)}). It may have keyed for about a millisecond. This happens on "
+                  "the first use after the radio is plugged in or after another program used the port.",
+                  file=sys.stderr)
     return radio
 
 
@@ -202,6 +211,11 @@ def cmd_info(args, cfg):
     r = open_radio(args, cfg)
     print(f"radio:        answers at CI-V address {r.addr:02X}h, model id {r.radio_id():02X}h")
     print(f"transmitting: {'YES' if r.transmitting() else 'no'}")
+    for n in KEYING_ITEMS:
+        value = r.read(bytes.fromhex("1a05" + n))
+        if value is not None:
+            name = civ.menu_items().get(n, {}).get("name", n).split(" > ")[-1]
+            print(f"{name + ':':13} {civ.menu_meaning(n, value.hex()) or value.hex()}")
     t = cfg["tx"]
     print(f"tx limits:    {t['max_power_pct']}% power, {t['max_seconds']} s, SWR {t['max_swr']}")
 
@@ -473,12 +487,14 @@ def fmt_value(key, value):
         return fmt_freq(civ.bytes_freq(bytes.fromhex(value)))
     if key.startswith("1a02"):
         return repr(bytes.fromhex(value).decode("ascii", "replace").rstrip())
+    if civ.is_menu(key) and (meaning := civ.menu_meaning(key[4:], value)):
+        return f"{bytes.fromhex(value).hex(' ')} ({meaning})"
     return bytes.fromhex(value).hex(" ")
 
 
 def print_diffs(diffs):
     for key, now, saved in diffs:
-        print(f"  {civ.key_name(key):26} {bytes.fromhex(key).hex(' '):12} "
+        print(f"  {civ.key_name(key)} [{bytes.fromhex(key).hex(' ')}]: "
               f"now {fmt_value(key, now)}  ->  saved {fmt_value(key, saved)}")
 
 
@@ -567,6 +583,29 @@ def cmd_clock(args, cfg):
     date, hhmm, off = read_clock(r)
     print(f"radio:    {date[:4]}-{date[4:6]}-{date[6:]} {hhmm[:2]}:{hhmm[2:]}  UTC{off}")
     print(f"computer: {datetime.datetime.now().astimezone():%Y-%m-%d %H:%M:%S  UTC%z}")
+
+
+# -- commands: menu items ----------------------------------------------------
+
+def cmd_menu(args, cfg):
+    """The radio's numbered menu settings (CI-V 1A 05), by name."""
+    names = civ.menu_items()
+    r = open_radio(args, cfg)
+    if len(args.words) >= 1 and re.fullmatch(r"\d{1,4}", args.words[0]):
+        number = f"{int(args.words[0]):04d}"
+        if len(args.words) > 1:
+            r.ask(bytes.fromhex("1a05" + number + "".join(args.words[1:])))
+        numbers = [number]
+    else:
+        words = [w.lower() for w in args.words]
+        numbers = [n for n in sorted(names) if all(w in names[n]["name"].lower() for w in words)]
+    for n in numbers:
+        value = r.read(bytes.fromhex("1a05" + n), timeout=0.5, retries=0)
+        item = names.get(n, {"name": "(not in Icom's guide)"})
+        shown = "not available" if value is None else fmt_value("1a05" + n, value.hex())
+        print(f"{n}  {item['name']}: {shown}")
+        if len(numbers) == 1 and item.get("values"):
+            print(f"      values: {item['values']}")
 
 
 # -- commands: power ---------------------------------------------------------
@@ -1065,6 +1104,8 @@ def main(argv=None):
     sp.add_argument("number", nargs="?", type=int, help="1 to 8")
     sp.add_argument("text", nargs="?", help="{call} becomes the call sign in ic705.toml")
 
+    add("menu", cmd_menu, "menu settings by name: menu [WORDS], menu NUMBER [HEX VALUE]").add_argument(
+        "words", nargs="*", help="words to search the names for, or an item number and a new value")
     add("power", cmd_power, "switch the radio off, or wake it").add_argument("state", choices=("off", "on"))
     sp = add("memory", cmd_memory, "memory channels: list, write, select, or back to vfo")
     sp.add_argument("action", choices=("list", "write", "select", "vfo"))

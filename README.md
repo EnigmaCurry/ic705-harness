@@ -29,11 +29,18 @@ On the radio (MENU > SET > Connectors):
 - CI-V > CI-V Address: A4h (the default).
 - CI-V > CI-V Transceive: ON if you want `monitor` to see the dial move.
 - CI-V > CI-V USB Echo Back: either setting works.
-- USB SEND/Keying: if USB SEND or USB Keying (CW) is set to DTR or RTS, any
-  program that opens the serial port can key the radio, because Linux raises
-  both lines on open. The harness drops them straight away, but that can still
-  be a click of a few milliseconds. It is safest to keep SEND/Keying on port
-  (B) and let the harness use port (A), or leave them OFF.
+- USB SEND/Keying: if USB SEND or USB Keying is set to DTR or RTS on the port
+  the harness uses (port A), opening that port can key the radio, because
+  Linux raises both lines on every open. Measured here, with USB SEND on
+  "USB (A) RTS": a plain open raised RTS until the harness dropped it, well
+  under a millisecond later. The harness now leaves the port's speed at 0 when
+  it closes it, and Linux does not raise the lines on a port whose speed is 0
+  (the speed means nothing on USB; CI-V works the same). So only the first
+  harness command after the radio is plugged in, or after another program
+  (code-smore, Hamlib, wfview) used the port, still raises them for a moment;
+  that command prints a warning. To be rid of it entirely, put SEND and
+  Keying on port (B), or switch them OFF. `./ic705.py info` shows how they
+  are set.
 
 Then:
 
@@ -54,6 +61,9 @@ Then:
 ./ic705.py meter [s po swr ...] [--watch 10]
 ./ic705.py monitor                   print changes made on the radio itself
 ./ic705.py raw 19 00                 send CI-V bytes, print the answer (never transmits)
+./ic705.py menu usb keying           menu settings whose name has these words, with their values
+./ic705.py menu 0125                 one menu setting and what its values mean
+./ic705.py menu 0125 00              change it (the value as hex bytes)
 
 ./ic705.py clock [--set]             show the radio's clock; set it from this computer
                                      (local time and UTC offset, on the minute)
@@ -100,7 +110,12 @@ keyer memories, the scope settings, and every numbered menu item (command 1A
 05, items 0000 to 0400 by default; `--menu-max` to go further). It does not
 need to know what a setting means: whatever answers is stored as raw bytes in
 `presets/NAME.json`, so it covers settings this program has no name for and
-survives firmware differences. A save takes a little while.
+survives firmware differences. A save takes a few seconds.
+
+Menu items are shown by name where Icom's CI-V Reference Guide (July 2020
+edition) names them: `menu_items.json` has the 360 names and value meanings
+taken from it. Items 0363 to 0385 exist on this radio's newer firmware and
+are not in that edition, so they show as numbers only.
 
 `preset restore` reads the same things again, shows each one that differs, and
 writes the saved value back, menu items first, then frequency and mode, then
@@ -243,6 +258,11 @@ Measured on this IC-705 on 2026-12-26:
 - `preset save` finds 436 settings (menu items 0001 to 0385) in about 3
   seconds. Changing the frequency, AF level and noise blanker and then
   restoring put all three back, and `preset diff` then showed no differences.
+- The menu numbering in Icom's 2020 guide matches this radio: of the 239
+  items whose range the guide states, 238 hold a value inside it (the other,
+  0089 REF Adjust, reads 0270 where the guide says 0 to 255).
+- Opening the serial port raises RTS and DTR unless the port's speed was left
+  at 0 (see Setup). With it left at 0, three opens in a row raised nothing.
 - Menu item 0165 is the date and 0166 the time (HHMM). Both are skipped on
   restore. Item 0170 is the UTC offset (hours, minutes, 00 for + or 01 for -).
   `clock --set` writes all three.
