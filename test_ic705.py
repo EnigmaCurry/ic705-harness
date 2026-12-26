@@ -17,6 +17,7 @@ import unittest
 
 import civ
 import ic705
+import web
 
 
 class FakeRadio(threading.Thread):
@@ -394,6 +395,77 @@ class Harness(unittest.TestCase):
         self.fake.transmitting = True
         self.assertIn("already transmitting", self.run_cli("ptt", "--tx", "--seconds", "1")[1])
         self.assertTrue(self.fake.transmitting)
+
+
+class WebPage(unittest.TestCase):
+    """The web service against the pretend radio."""
+
+    def setUp(self):
+        self.fake = FakeRadio()
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["IC705_PRESETS"] = self.tmp.name
+        os.environ["IC705_CONFIG"] = os.path.join(self.tmp.name, "none.toml")
+        self.rig = web.Rig(ic705.load_config(), self.fake.path)
+        web.Handler.rig = self.rig
+        threading.Thread(target=self.rig.run, daemon=True).start()
+        self.server = web.ThreadingHTTPServer(("127.0.0.1", 0), web.Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def get(self, path, headers={}, data=None):
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(self.base + path, headers=headers, data=data)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def state(self, until):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            s = json.loads(self.get("/api/state")[1])
+            if until(s):
+                return s
+            time.sleep(0.1)
+        self.fail(f"state never arrived: {s}")
+
+    def test_page_and_state(self):
+        status, page = self.get("/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"IC-705", page)
+        s = self.state(lambda s: s.get("link") == "online" and "keyer" in s)
+        self.assertEqual((s["freq_hz"], s["mode"], s["tx"]), (7030000, "CW", False))
+        self.assertEqual(s["levels"]["power"], 255)
+        self.assertEqual(s["keyer"][1], "QRL?")
+        # a command-line command still gets the radio while the page is polling
+        os.environ["IC705_PORT"] = self.fake.path
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ic705.main(["freq", "7.040M"])
+        self.assertIn("7.040000 MHz", out.getvalue())
+        self.state(lambda s: s.get("freq_hz") == 7040000)
+
+    def test_only_this_machines_page_may_act(self):
+        body = json.dumps({"on": True}).encode()
+        self.assertEqual(self.get("/api/scope", data=body)[0], 403)                          # no X-Rig header
+        self.assertEqual(self.get("/api/state", headers={"Host": "evil.example"})[0], 403)    # another site's name
+        self.assertEqual(self.get("/api/preset/restore", headers={"X-Rig": "1"},
+                                  data=json.dumps({"name": "../ic705"}).encode())[0], 404)
+
+    def test_scope_switch(self):
+        self.state(lambda s: s.get("link") == "online")
+        self.assertEqual(self.get("/api/scope", headers={"X-Rig": "1"}, data=json.dumps({"on": True}).encode())[0], 200)
+        s = self.state(lambda s: s.get("scope", {}).get("sweep"))
+        self.assertEqual((s["scope"]["sweep"]["lo"], s["scope"]["sweep"]["hi"]), (7000000, 7100000))
+        self.assertEqual(len(s["scope"]["sweep"]["points"]), 41)
 
 
 if __name__ == "__main__":

@@ -143,16 +143,10 @@ class Port:
         # moment; `raised` records that, and they are dropped at once.
         self.raised = self.lines_up()
         self.drop_lines()
-        deadline = time.monotonic() + lock_timeout
-        while True:
-            try:
-                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() > deadline:
-                    os.close(self.fd)
-                    raise CivError(f"{path} is in use by another ic705.py process")
-                time.sleep(0.1)
+        self.locked = False
+        if not self.acquire(lock_timeout):
+            os.close(self.fd)
+            raise CivError(f"{path} is in use by another ic705 process")
         attrs = termios.tcgetattr(self.fd)
         attrs[0] = attrs[1] = attrs[3] = 0  # iflag, oflag, lflag: raw
         attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
@@ -162,6 +156,26 @@ class Port:
         termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
         self.drop_lines()
         termios.tcflush(self.fd, termios.TCIOFLUSH)
+
+    def acquire(self, timeout):
+        """Take the lock that keeps two harness processes from talking to the
+        radio at once. False if another process still holds it after `timeout`."""
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.locked = True
+                return True
+            except BlockingIOError:
+                if time.monotonic() > deadline:
+                    return False
+                time.sleep(0.01)
+
+    def release(self):
+        """Let other harness processes use the radio (the web service does
+        this between its polls)."""
+        fcntl.flock(self.fd, fcntl.LOCK_UN)
+        self.locked = False
 
     def lines_up(self):
         """True if RTS or DTR is raised (False where that cannot be read)."""

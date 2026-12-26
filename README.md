@@ -102,6 +102,37 @@ Then:
 
 `-v` before the command prints every CI-V byte sent and received.
 
+## The rig page
+
+```
+./web.py            then open http://127.0.0.1:7050
+```
+
+![The rig page](rig.png)
+
+A live page of the radio: frequency, mode, filter, memory name, S-meter (power
+out while transmitting), supply, levels, functions, keyer memories, and the
+USB keying settings. It talks to the radio about five times a second and lets
+go of it in between, so `./ic705.py` commands work while the page is open
+(the link lamp shows BUSY while one runs).
+
+The page can do two things besides watch:
+
+- **SCOPE** switches the radio's spectrum scope on and draws it with a
+  waterfall. The radio only sends scope data while the scope is open on its
+  own screen, which hides the memory name there; switching SCOPE off puts the
+  radio's screen back as it was.
+- **LOAD** on a preset (press, then press CONFIRM) runs
+  `ic705.py preset restore NAME` and shows what it did.
+
+It cannot transmit. It listens on this machine only, and refuses requests
+that do not come from its own page, so another web site open in the same
+browser cannot drive the radio. `--host 0.0.0.0` would open it to your
+network; there is no password, so do that only on a network you trust.
+
+`http://127.0.0.1:7050/?demo` draws made-up signals on the scope, to see what
+it looks like on a quiet band.
+
 ## Presets: the whole radio state
 
 `preset save` asks the radio for everything it will tell: both VFOs
@@ -293,6 +324,10 @@ Measured on this IC-705 on 2026-12-26:
   the radio went to transmit for 2 seconds at the 10% power cap and came
   back to receive; the power-out meter stayed at zero (raw 1), and the power
   setting was put back to 50% afterwards.
+- The rig page (`web.py`) against the radio: live state, a command-line
+  command running alongside it (0.06 s, 0.13 s with the scope streaming), the
+  scope switched on and off again (the radio sends no scope data while its
+  own scope screen is closed), and a preset loaded from the page.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte

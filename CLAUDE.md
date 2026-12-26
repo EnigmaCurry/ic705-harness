@@ -20,7 +20,8 @@ README.md for the commands. Python standard library only; keep it that way.
 ## Working on the code
 
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command
-  line. `test_ic705.py` runs the command line against a pretend radio:
+  line, `web.py` and `rig.html` are the live rig page (it must never gain a
+  way to transmit). `test_ic705.py` runs the command line against a pretend radio:
   `python3 -m unittest`.
 - When a CI-V command is confirmed (or found wrong) on the real radio, update
   "Not yet confirmed on hardware" in README.md.
