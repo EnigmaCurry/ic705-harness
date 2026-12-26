@@ -83,6 +83,7 @@ Then:
 ./ic705.py preset save NAME --memory 5       ... and have restore end on memory channel 5
 ./ic705.py preset diff NAME                  what differs from it now
 ./ic705.py preset restore NAME [--dry-run]   write back everything that differs
+./ic705.py preset restore NAME --exact       ... and clear memory channels the preset does not have
 ./ic705.py preset list
 
 ./ic705.py record out.wav --seconds 5 [--listen]
@@ -128,6 +129,13 @@ the call sign in a keyer memory goes into the preset file as `{call}`; on
 restore and diff it is filled in again. To change call sign, change that one
 line and restore the preset.
 
+A preset also holds every memory channel that is in use (all 100 groups of
+100, and the four call channels), which adds about 13 seconds to a save;
+`--no-memories` leaves them out. Restore writes back each saved channel that
+differs or has been cleared. Channels that are in use now but were not when
+the preset was saved are listed and left alone, unless you add `--exact`,
+which clears them.
+
 Two kinds of menu item are saved but never written back, and are listed under
 `skip` in the file: ones whose value changed by itself during the save, and
 ones that hold today's date or the current time. This keeps a restore from
@@ -136,9 +144,10 @@ setting the radio's clock back.
 What a preset cannot hold, because the radio does not offer it over CI-V this
 way:
 
-- Memory channels (see the `memory` command for those), call sign memories,
-  D-STAR repeater lists, and anything else that is a list rather than a
-  setting.
+- Call sign memories, D-STAR repeater lists, band stacking registers, scan
+  edges, and memory group names.
+- Settings the radio keeps per band and per mode (preamp, filter widths and
+  the like): a preset has the values for the band and mode it was saved on.
 - Which VFO is A and which is B. The preset holds the *selected* and
   *unselected* VFO. Restored after you swapped them, the same two frequencies
   come back but under the other letters.
@@ -277,6 +286,9 @@ Measured on this IC-705 on 2026-12-26:
   radio took the text and reported "not transmitting" at every check while it
   keyed, the sidetone was heard from the radio's speaker, and break-in was
   put back afterwards. Not measured with a second receiver.
+- Presets with memory channels: all 10,004 channels read in 13 seconds. A
+  renamed channel was restored, and a channel added after the save was
+  cleared by `restore --exact` (a channel is cleared by writing FF to it).
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte

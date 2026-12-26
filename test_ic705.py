@@ -97,7 +97,10 @@ class FakeRadio(threading.Thread):
         if h.startswith("1a00") and len(h) == 12:
             return [p + self.store.get(h, b"\xff")]
         if h.startswith("1a00"):
-            self.store[h[:12]] = p[6:]
+            if p[6:] == b"\xff":
+                self.store.pop(h[:12], None)     # cleared
+            else:
+                self.store[h[:12]] = p[6:]
             return ok
         if p[0] in (0x07, 0x08):
             self.selected = h
@@ -271,6 +274,31 @@ class Harness(unittest.TestCase):
         self.assertIn("0125  SET > Connectors > USB SEND/Keying > USB SEND: 02 (USB (A) RTS)", out)
         self.run_cli("menu", "125", "00")
         self.assertEqual(self.fake.store["1a050125"], b"\x00")
+
+    def test_preset_holds_memory_channels(self):
+        self.run_cli("memory", "write", "5", "BKG")
+        out, err = self.run_cli("preset", "save", "all", "--menu-max", "5")
+        self.assertIsNone(err, out)
+        self.assertIn("1 memory channels", out)
+        saved = dict(self.fake.store)
+        # change one, add one
+        self.run_cli("freq", "7.1M")
+        self.run_cli("memory", "write", "5", "CHANGED", "--force")
+        self.run_cli("memory", "write", "6", "NEW")
+        self.run_cli("freq", "7.03M")
+        out, _ = self.run_cli("preset", "diff", "all")
+        self.assertIn("1 memory channel(s) differ; 1 in use that the preset does not have", out)
+        out, err = self.run_cli("preset", "restore", "all")
+        self.assertIsNone(err, out)
+        self.assertEqual(self.fake.store["1a0000000005"], saved["1a0000000005"])
+        self.assertIn("1a0000000006", self.fake.store)            # the new one is left alone...
+        out, err = self.run_cli("preset", "restore", "all", "--exact")
+        self.assertIsNone(err, out)
+        self.assertNotIn("1a0000000006", self.fake.store)         # ...unless --exact
+        # a channel cleared since the save comes back
+        del self.fake.store["1a0000000005"]
+        self.run_cli("preset", "restore", "all")
+        self.assertEqual(self.fake.store["1a0000000005"], saved["1a0000000005"])
 
     def test_scope(self):
         out, err = self.run_cli("scope", "--seconds", "0.5")

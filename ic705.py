@@ -418,6 +418,59 @@ def select_memory(r, group, ch):
     r.ask(bytes([0x08]) + civ.bcd(ch, 2))            # channel
 
 
+def memory_slots():
+    """Every memory channel address: groups 00-99 of 100 channels, and the
+    four call channels the radio keeps as group 100."""
+    return [(g, ch) for g in range(100) for ch in range(100)] + [(100, ch) for ch in range(4)]
+
+
+def slot_name(group, ch):
+    return f"{group:03d}/{ch:02d}"
+
+
+def read_memories(r, show_progress=True):
+    """{"GGG/CC": hex} for every memory channel that is in use (about 13 s)."""
+    found = {}
+    slots = memory_slots()
+    for i, (g, ch) in enumerate(slots):
+        if show_progress and sys.stderr.isatty() and i % 500 == 0:
+            print(f"\rreading memory channels {i}/{len(slots)}", end="", file=sys.stderr)
+        d = r.read(memory_addr(g, ch), timeout=0.5, retries=0)
+        if d not in (None, MEMORY_BLANK):
+            found[slot_name(g, ch)] = d.hex()
+    if show_progress and sys.stderr.isatty():
+        print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
+    return found
+
+
+def compare_memories(r, preset):
+    """(changed, extra): channels that differ from the preset as (slot, now,
+    saved), and channels in use now that the preset does not have."""
+    saved, now = preset["memories"], read_memories(r)
+    changed = [(slot, now.get(slot), saved[slot]) for slot in sorted(saved) if now.get(slot) != saved[slot]]
+    extra = [(slot, now[slot]) for slot in sorted(now) if slot not in saved]
+    return changed, extra
+
+
+def print_memory_diffs(changed, extra, exact):
+    show = lambda value: "(empty)" if value is None else describe_memory(bytes.fromhex(value))
+    for slot, now, saved in changed:
+        print(f"  memory {slot}: now {show(now)}  ->  saved {show(saved)}")
+    for slot, now in extra:
+        print(f"  memory {slot}: {show(now)}  (not in the preset: "
+              f"{'would be cleared' if exact else 'left alone; --exact clears it'})")
+
+
+def write_memory(r, slot, value):
+    """Write a channel from a preset, or clear it when value is None."""
+    group, ch = (int(x) for x in slot.split("/"))
+    data = MEMORY_BLANK if value is None else bytes.fromhex(value)
+    try:
+        r.ask(memory_addr(group, ch) + data, retries=0)
+    except CivError:
+        pass  # shown by the check that follows
+
+
 def cmd_preset_save(args, cfg):
     r = open_radio(args, cfg)
     if args.memory is not None:
@@ -455,6 +508,8 @@ def cmd_preset_save(args, cfg):
         "skip": skip,
         "state": state,
     }
+    if not args.no_memories:
+        preset["memories"] = read_memories(r)
     if args.memory is not None:
         preset["memory"] = [args.group, args.memory]
         select_memory(r, *preset["memory"])
@@ -462,7 +517,8 @@ def cmd_preset_save(args, cfg):
     preset_path(args.name).write_text(json.dumps(preset, indent=1) + "\n")
     menu = sum(1 for k in state if civ.is_menu(k))
     print(f"Saved {args.name}: {len(state)} settings ({menu} menu items, {len(skip)} never restored)"
-          f" -> {preset_path(args.name)}")
+          + (f", {len(preset['memories'])} memory channels" if "memories" in preset else "")
+          + f" -> {preset_path(args.name)}")
 
 
 def compare(r, preset, vfo_mode=True):
@@ -504,6 +560,10 @@ def cmd_preset_diff(args, cfg):
     diffs = compare(r, preset, vfo_mode="memory" not in preset)
     print_diffs(diffs)
     print(f"{len(diffs)} setting(s) differ from preset {args.name}.")
+    if "memories" in preset:
+        changed, extra = compare_memories(r, preset)
+        print_memory_diffs(changed, extra, False)
+        print(f"{len(changed)} memory channel(s) differ; {len(extra)} in use that the preset does not have.")
 
 
 def cmd_preset_restore(args, cfg):
@@ -512,19 +572,32 @@ def cmd_preset_restore(args, cfg):
     if r.transmitting():
         sys.exit("The radio is transmitting. Not restoring.")
     memory = preset.get("memory")
+    changed, extra = compare_memories(r, preset) if "memories" in preset else ([], [])
+    todo = changed + ([(slot, now, None) for slot, now in extra] if args.exact else [])
     if args.dry_run:
         diffs = compare(r, preset, vfo_mode=not memory)
         print_diffs(diffs)
-        print(f"{len(diffs)} setting(s) would be written."
+        print_memory_diffs(changed, extra, args.exact)
+        print(f"{len(diffs)} setting(s) and {len(todo)} memory channel(s) would be written."
               + (f" Then memory channel {memory[0]:02d}/{memory[1]:02d} would be selected." if memory else ""))
         return
+    if todo:
+        print_memory_diffs(changed, extra, args.exact)
+        for slot, _, saved in todo:
+            write_memory(r, slot, saved)
+        left_changed, left_extra = compare_memories(r, preset)
+        failed = len(left_changed) + (len(left_extra) if args.exact else 0)
+        print(f"Restored {len(todo) - failed} of {len(todo)} memory channel(s).")
+        if failed:
+            print_memory_diffs(left_changed, left_extra if args.exact else [], args.exact)
+            sys.exit("Some memory channels could not be restored. Settings were not touched.")
     if memory:
         r.ask([0x07])   # VFO mode while settings are compared and written
     diffs = compare(r, preset)
     if not diffs:
         if memory:
             select_memory(r, *memory)
-        print(f"Already matches preset {args.name}.")
+        print(f"{'Settings already match' if todo else 'Already matches'} preset {args.name}.")
         return
     print_diffs(diffs)
     for key, _, saved in diffs:
@@ -1086,6 +1159,7 @@ def main(argv=None):
     sp.add_argument("name")
     sp.add_argument("--note")
     sp.add_argument("--menu-max", type=int, default=400, help="highest menu item number to try")
+    sp.add_argument("--no-memories", action="store_true", help="leave the memory channels out (saves 13 s)")
     sp.add_argument("--memory", type=int, metavar="CH", help="restore ends on this memory channel")
     sp.add_argument("--group", type=int, default=0, help="memory group for --memory")
     sp = pp.add_parser("diff", help="show what differs from a preset")
@@ -1095,6 +1169,8 @@ def main(argv=None):
     sp.set_defaults(fn=cmd_preset_restore)
     sp.add_argument("name")
     sp.add_argument("--dry-run", action="store_true")
+    sp.add_argument("--exact", action="store_true",
+                    help="also clear memory channels that are in use now but not in the preset")
     pp.add_parser("list", help="list presets").set_defaults(fn=cmd_preset_list)
 
     add("clock", cmd_clock, "show the radio's clock, or set it from this computer").add_argument(
