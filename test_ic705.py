@@ -765,6 +765,23 @@ class MatrixBridge(unittest.TestCase):
         self.start(decoder=f"{sys.executable} {script}")
         self.said(lambda s: "CQ CQ DE W1AW K" in s)
 
+    def test_decoder_is_restarted_and_radio_power_is_reported(self):
+        script = os.path.join(self.tmp.name, "decoder.py")
+        with open(script, "w") as f:
+            f.write("print('[1] > CQ', flush=True)\n")             # copies once, then dies
+        self.start(decoder=f"{sys.executable} {script}")
+        self.said(lambda s: any("Not copying: the decoder stopped (exit 0)" in x for x in s))
+        self.said(lambda s: "CQ" in s)
+        self.assertFalse(any("radio" in x.lower() and "switched off" in x for x in self.home.said))
+        self.fake.on = False
+        self.said(lambda s: "The radio has been switched off." in s, seconds=30)
+        self.fake.on = True
+        self.said(lambda s: "The radio is on." in s, seconds=30)
+
+    def test_missing_decoder_is_said_not_fatal(self):
+        self.start(decoder="no-such-decoder-program --wpm 20")
+        self.said(lambda s: any("no-such-decoder-program is not installed" in x for x in s))
+
     def test_copy_format(self):
         self.assertEqual(matrix.clean_copy("[2026-12-26 13:33:20] > CQ DE W1AW\n"), "CQ DE W1AW")
         self.assertEqual(matrix.clean_copy("\x1b[2mTEST\x1b[22m"), "TEST")

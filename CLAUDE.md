@@ -17,9 +17,12 @@ README.md for the commands. Python standard library only; keep it that way.
 - `sweep` retunes the radio while it runs. Say so before using it if the user
   may be listening.
 
-- The user runs `ic705-record.service` (systemd user unit: `record --active
-  --while-on`). It is theirs: do not stop or disable it unless asked. After
-  changing `ic705.py`, `systemctl --user restart ic705-record` picks it up.
+- The user runs two systemd user units: `ic705-record.service` (`record
+  --active --while-on`) and `ic705-matrix.service` (`matrix.py`). They are
+  theirs: do not stop or disable them unless asked. After changing the code,
+  `systemctl --user restart ic705-record ic705-matrix` picks it up.
+- `matrix.toml` holds the bot's access token. Never print it, and never
+  commit it or an editor backup of it.
 
 ## Working on the code
 

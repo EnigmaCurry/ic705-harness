@@ -1,0 +1,17 @@
+[Unit]
+Description=IC-705: Matrix room bridged to CW (what the radio hears is copied to the room)
+Documentation=https://github.com/EnigmaCurry/ic705-harness
+After=pipewire.service wireplumber.service network-online.target
+Wants=pipewire.service
+
+[Service]
+# %h is your home directory. Change the path if the harness lives elsewhere.
+# Settings, including whether the room may transmit, are in matrix.toml beside it.
+ExecStart=%h/git/vendor/enigmacurry/ic705-harness/matrix.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=30
+KillSignal=SIGINT
+
+[Install]
+WantedBy=default.target

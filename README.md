@@ -189,7 +189,24 @@ Setting up:
 3. Put your own Matrix ID in `operators`.
 4. Have `code-smore` on PATH for receive.
 
-The decoder listens at one pitch (`--tone`), so a station is only copied when
+To run it all the time, beside the recorder:
+
+```
+cp systemd/ic705-matrix.service ~/.config/systemd/user/      # check the path in it
+systemctl --user daemon-reload
+systemctl --user enable --now ic705-matrix
+journalctl --user -u ic705-matrix -f                          # what it copies and says
+```
+
+Run like that it looks after itself: if the decoder stops or is not installed
+it says so in the room once and tries again every 20 seconds, and it tells
+the room when the radio is switched off, unplugged, or back on
+(`radio_notices = false` in `matrix.toml` to keep quiet about that). A
+service does not have your own `~/bin` on its PATH, so the bridge adds
+`~/bin`, `~/.local/bin` and `~/.cargo/bin` when it looks for the decoder.
+
+With code-smore's older FFT decoder (`--legacy-decoder`) the decoder listens
+at one pitch (`--tone`), so a station is only copied when
 it is tuned to sound at that pitch. With menu 0112 on (sidetone in the USB
 audio) the decoder would also copy your own sending; the bot ignores the
 decoder while it is transmitting and for a moment after.

@@ -16,6 +16,7 @@ import os
 import queue
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -36,6 +37,7 @@ DEFAULTS = {
     "decoder": "",          # command that prints the text it copies, one line at a time
     "decoder_stdin": False,  # feed the decoder the radio's audio (`ic705.py stream --wav`) on standard input
     "quiet_seconds": 3.0,   # post copied text after this long with nothing new
+    "radio_notices": True,  # say in the room when the radio is switched off, unplugged, or back
 }
 HELP = """\
 Type a message and I send it as CW. Commands:
@@ -146,11 +148,13 @@ class Bridge:
         self.outbox = queue.Queue()     # text to key, one transmission at a time
         self.copied = queue.Queue()     # lines from the decoder
         self.procs = []
+        self.states = {}                # what the room was last told about the decoder and the radio
         self.stopping = threading.Event()
 
     # -- the room ---------------------------------------------------------
 
     def say(self, text, notice=True):
+        print(("" if notice else "copied: ") + text, flush=True)      # the service's log shows what the room was told
         try:
             self.matrix.say(self.room, text, notice)
         except MatrixError as e:
@@ -216,33 +220,76 @@ class Bridge:
 
     # -- receive ----------------------------------------------------------
 
-    def start_decoder(self):
-        if not self.cfg["decoder"]:
-            return
-        feed = None
-        if self.cfg["decoder_stdin"]:
-            feed = subprocess.Popen([*self.ic705, "stream", "--wav"], stdout=subprocess.PIPE)
-            self.procs.append(feed)
+    def decoder_env(self):
+        """The decoder's environment: PipeWire pointed at the radio (so a decoder that opens the ALSA
+        device "pipewire" hears the radio, not the default microphone), and the user's own bin
+        directories on PATH, which a systemd service does not have."""
         env = dict(os.environ)
-        try:        # a decoder that opens the ALSA device "pipewire" then gets the radio, not the default microphone
+        home = os.path.expanduser("~")
+        env["PATH"] = os.pathsep.join([env.get("PATH", ""), f"{home}/bin", f"{home}/.local/bin", f"{home}/.cargo/bin"])
+        try:
             import audio
             import ic705
             env.setdefault("PIPEWIRE_NODE", audio.node("source", ic705.load_config()))
         except (SystemExit, OSError):
-            pass
-        dec = subprocess.Popen(shlex.split(self.cfg["decoder"]), stdin=feed.stdout if feed else subprocess.DEVNULL,
+            return None                 # the radio's sound card is not there
+        return env
+
+    def run_decoder(self):
+        """One run of the decoder, to its end. Returns why it could not start, or its exit code."""
+        env = self.decoder_env()
+        if env is None:
+            return "the radio's audio is not there"
+        cmd = shlex.split(self.cfg["decoder"])
+        program = shutil.which(cmd[0], path=env["PATH"])
+        if not program:
+            return f"{cmd[0]} is not installed"
+        feed = None
+        if self.cfg["decoder_stdin"]:
+            feed = subprocess.Popen([*self.ic705, "stream", "--wav"], stdout=subprocess.PIPE)
+        dec = subprocess.Popen([program, *cmd[1:]], stdin=feed.stdout if feed else subprocess.DEVNULL,
                                stdout=subprocess.PIPE, text=True, bufsize=1, errors="replace", env=env)
-        self.procs.append(dec)
+        self.procs = [p for p in (feed, dec) if p]
         if feed:
             feed.stdout.close()
+        for line in dec.stdout:
+            if time.monotonic() >= self.sent_until:
+                self.copied.put(line)
+        code = dec.wait()
+        if feed:
+            feed.terminate()
+        return f"the decoder stopped (exit {code})"
 
-        def read():
-            for line in dec.stdout:
-                if time.monotonic() >= self.sent_until:
-                    self.copied.put(line)
-            if not self.stopping.is_set():
-                self.say(f"The decoder stopped (exit {dec.wait()}). Nothing more will be copied until I am restarted.")
-        threading.Thread(target=read, daemon=True).start()
+    def decoder(self):
+        """Keep the decoder running: when it stops (the radio unplugged, a crash), start it again."""
+        while not self.stopping.is_set():
+            started = time.monotonic()
+            why = self.run_decoder()
+            if self.stopping.is_set():
+                break
+            if time.monotonic() - started > 60:
+                self.states.pop("decoder", None)        # it had been working: this stop is news
+            self.note("decoder", why, f"Not copying: {why}. I will keep trying.")
+            self.stopping.wait(5 if time.monotonic() - started > 30 else 20)
+
+    def note(self, what, state, text, quiet_first=False):
+        """Say something in the room when a state changes, not every time it is checked."""
+        before = self.states.get(what)
+        self.states[what] = state
+        if state != before and not (quiet_first and before is None):
+            self.say(text)
+
+    def power(self):
+        """Tell the room when the radio is switched off or unplugged, and when it is back."""
+        import ic705
+        args, cfg = argparse.Namespace(port=None), ic705.load_config()
+        words = {"on": "The radio is on.", "off": "The radio has been switched off.",
+                 "unplugged": "The radio is unplugged."}
+        while not self.stopping.is_set():
+            state = ic705.radio_power(args, cfg)
+            if state in words:              # "busy" and "no access" say nothing about on or off
+                self.note("power", state, words[state], quiet_first=state == "on")
+            self.stopping.wait(10)
 
     def poster(self):
         """Gather what the decoder copies and post it when it goes quiet."""
@@ -272,8 +319,10 @@ class Bridge:
         self.connect()
         print(f"{self.me} in {self.room}; transmit {'on' if self.transmit else 'off'}; "
               f"operators: {', '.join(self.cfg['operators']) or 'none'}", flush=True)
-        self.start_decoder()
-        for job in (self.sender, self.poster):
+        jobs = [self.sender, self.poster] + ([self.decoder] if self.cfg["decoder"] else [])
+        if self.cfg.get("radio_notices", True):
+            jobs.append(self.power)
+        for job in jobs:
             threading.Thread(target=job, daemon=True).start()
         self.say("CW bridge is up. " + ("Operators' messages are sent as CW." if self.transmit else "Transmit is off.")
                  + (" Copying what the radio hears." if self.cfg["decoder"] else " No decoder is set, so nothing is copied.")
