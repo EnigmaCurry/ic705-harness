@@ -249,8 +249,8 @@ Measured on this IC-705 on 2026-12-26:
   with its settings and clock intact.
 - `cw --sidetone` (break-in off, then text to the keyer with command 17): the
   radio took the text and reported "not transmitting" at every check while it
-  keyed, and break-in was put back afterwards. Not measured with a second
-  receiver.
+  keyed, the sidetone was heard from the radio's speaker, and break-in was
+  put back afterwards. Not measured with a second receiver.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
