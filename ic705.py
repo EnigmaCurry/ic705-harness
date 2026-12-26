@@ -552,6 +552,67 @@ def cmd_keyer(args, cfg):
         print(f"M{n}  {r.ask([0x1A, 0x02, n]).decode(errors='replace').rstrip()}")
 
 
+# -- commands: memory channels -----------------------------------------------
+#
+# Layout of a memory channel, measured on this IC-705 (111 bytes): a flag
+# byte, then two identical 47-byte halves (receive and split-transmit), then a
+# 16-character name. A half is: frequency (5), mode, filter, data mode,
+# duplex/tone, digital squelch, repeater tone (3), TSQL tone (3), DTCS (3), DV
+# code, duplex offset (3), and three 8-character D-STAR call signs.
+
+MEMORY_NAME = 16
+MEMORY_BLANK = b"\xff"
+
+
+def memory_addr(group, ch):
+    return bytes([0x1A, 0x00]) + civ.bcd(group, 2) + civ.bcd(ch, 2)
+
+
+def memory_bytes(hz, mode, filt, data, name):
+    half = (civ.freq_bytes(hz) + bytes([civ.MODE_CODES[mode], filt, int(data), 0x00, 0x00])
+            + bytes.fromhex("000885" "000885" "000023" "00" "006000") + b"CQCQCQ  " + b" " * 16)
+    return b"\x00" + half + half + name.ljust(MEMORY_NAME).encode()
+
+
+def describe_memory(d):
+    mode = civ.MODES.get(d[6], f"0x{d[6]:02x}")
+    return f"{fmt_freq(civ.bytes_freq(d[1:6]))}  {mode}{'-D' if d[8] else ''} filter {d[7]}  {d[-MEMORY_NAME:].decode('ascii', 'replace').rstrip()}"
+
+
+def cmd_memory(args, cfg):
+    r = open_radio(args, cfg)
+    if args.action == "list":
+        for ch in range(100):
+            d = r.read(memory_addr(args.group, ch), timeout=0.5, retries=0)
+            if d and d != MEMORY_BLANK:
+                print(f"{args.group:02d}/{ch:02d}  {describe_memory(d)}")
+    elif args.action == "write":
+        if args.ch is None or not args.name:
+            sys.exit("memory write CH NAME: stores the radio's current frequency and mode under NAME.")
+        if len(args.name) > MEMORY_NAME or not args.name.isascii():
+            sys.exit(f"A memory name is at most {MEMORY_NAME} plain characters.")
+        old = r.ask(memory_addr(args.group, args.ch))
+        if old != MEMORY_BLANK and not args.force:
+            sys.exit(f"Channel {args.group:02d}/{args.ch:02d} is in use ({describe_memory(old)}). "
+                     "Pick a free one, or add --force.")
+        mode, filt, data = r.mode()
+        r.ask(memory_addr(args.group, args.ch) + memory_bytes(r.freq(), mode, filt, data, args.name), retries=0)
+        print(f"{args.group:02d}/{args.ch:02d}  {describe_memory(r.ask(memory_addr(args.group, args.ch)))}")
+    elif args.action == "select":
+        if args.ch is None:
+            sys.exit("memory select CH")
+        if r.transmitting():
+            sys.exit("The radio is transmitting. Not switching.")
+        r.ask([0x08])                                   # memory mode
+        r.ask(bytes([0x08, 0xA0]) + civ.bcd(args.group, 2))   # group
+        r.ask(bytes([0x08]) + civ.bcd(args.ch, 2))      # channel
+        name, filt, data = r.mode()
+        print(f"Memory {args.group:02d}/{args.ch:02d}: {fmt_freq(r.freq())} {name}{'-D' if data else ''} filter {filt}")
+    elif args.action == "vfo":
+        r.ask([0x07])
+        print(f"VFO: {fmt_freq(r.freq())}")
+
+
 # -- commands: audio ---------------------------------------------------------
 
 def cmd_record(args, cfg):
@@ -921,6 +982,13 @@ def main(argv=None):
     sp = add("keyer", cmd_keyer, "show or write the CW keyer memories")
     sp.add_argument("number", nargs="?", type=int, help="1 to 8")
     sp.add_argument("text", nargs="?", help="{call} becomes the call sign in ic705.toml")
+
+    sp = add("memory", cmd_memory, "memory channels: list, write, select, or back to vfo")
+    sp.add_argument("action", choices=("list", "write", "select", "vfo"))
+    sp.add_argument("ch", nargs="?", type=int, help="channel 0 to 99")
+    sp.add_argument("name", nargs="?", help="for write: the name shown on the radio")
+    sp.add_argument("--group", type=int, default=0)
+    sp.add_argument("--force", action="store_true", help="write over a channel that is in use")
 
     sp = add("record", cmd_record, "record receive audio to a WAV file")
     sp.add_argument("path")

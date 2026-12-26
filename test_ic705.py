@@ -82,6 +82,14 @@ class FakeRadio(threading.Thread):
         if p[0] == 0x06:
             self.store["04"] = p[1:]
             return ok
+        if h.startswith("1a00") and len(h) == 12:
+            return [p + self.store.get(h, b"\xff")]
+        if h.startswith("1a00"):
+            self.store[h[:12]] = p[6:]
+            return ok
+        if p[0] in (0x07, 0x08):
+            self.selected = h
+            return ok
         if h == "271101":
             sweep = [bytes.fromhex("2700" "00" "01" "02" "01") + civ.freq_bytes(7000000)
                      + civ.freq_bytes(7100000) + b"\x00",
@@ -203,6 +211,16 @@ class Harness(unittest.TestCase):
         # with no call sign set, a preset that needs one is refused
         os.remove(os.environ["IC705_CONFIG"])
         self.assertIn("ic705.toml", self.run_cli("preset", "diff", "club")[1])
+
+    def test_memory_channel(self):
+        out, err = self.run_cli("memory", "write", "5", "BKG")
+        self.assertIsNone(err, out)
+        self.assertIn("7.030000 MHz  CW filter 1  BKG", out)
+        self.assertEqual(len(self.fake.store["1a0000000005"]), 111)
+        self.assertIn("in use", self.run_cli("memory", "write", "5", "OTHER")[1])
+        self.assertIn("00/05", self.run_cli("memory", "list")[0])
+        self.assertIsNone(self.run_cli("memory", "select", "5")[1])
+        self.assertEqual(self.fake.selected, "080005")
 
     def test_scope(self):
         out, err = self.run_cli("scope", "--seconds", "0.5")

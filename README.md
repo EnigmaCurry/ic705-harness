@@ -61,6 +61,11 @@ Then:
 ./ic705.py keyer                     show the eight CW keyer memories
 ./ic705.py keyer 1 "CQ DE {call} K"  write one; {call} is the call sign in ic705.toml
 
+./ic705.py memory list               the named memory channels (--group N, default 0)
+./ic705.py memory write 5 BKG        store the current frequency and mode in channel 5 as "BKG"
+./ic705.py memory select 5           switch to memory mode on that channel (its name shows on the radio)
+./ic705.py memory vfo                back to VFO mode
+
 ./ic705.py preset save NAME [--note TEXT]    store the whole radio state
 ./ic705.py preset diff NAME                  what differs from it now
 ./ic705.py preset restore NAME [--dry-run]   write back everything that differs
@@ -110,12 +115,15 @@ setting the radio's clock back.
 What a preset cannot hold, because the radio does not offer it over CI-V this
 way:
 
-- Memory channels, call sign memories, D-STAR repeater lists, and anything
-  else that is a list rather than a setting.
+- Memory channels (see the `memory` command for those), call sign memories,
+  D-STAR repeater lists, and anything else that is a list rather than a
+  setting.
 - Which VFO is A and which is B. The preset holds the *selected* and
   *unselected* VFO. Restored after you swapped them, the same two frequencies
   come back but under the other letters.
-- Whether the radio was in VFO or memory mode.
+- Whether the radio was in VFO or memory mode. In memory mode the
+  "unselected VFO" reads as the memory's frequency, so save and restore
+  presets in VFO mode (`memory vfo`), then `memory select` afterwards.
 - Settings that only show on the radio's own screen (display, sounds, Wi-Fi,
   Bluetooth pairing) unless they happen to have a menu item number.
 
@@ -225,6 +233,11 @@ Measured on this IC-705 on 2026-12-26:
 - The scope sends 475 points per sweep in 11 parts, laid out as `scope`
   expects. In centre mode the header gives the centre and the half-span.
 - `sweep` retunes and puts the frequency back.
+- Keyer memories (1A 02) read and write as 70 space-padded characters.
+- A memory channel (1A 00, group, channel) is 111 bytes in the layout given
+  in `ic705.py`; built from scratch it matched three existing channels byte
+  for byte, and a new one was written and selected (07 VFO mode, 08 memory
+  mode, 08 A0 group, 08 channel).
 
 Not yet confirmed:
 
