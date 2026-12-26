@@ -247,6 +247,10 @@ Measured on this IC-705 on 2026-12-26:
   port and sound card stay connected while it is off (on external power).
   `power on` (150 FE bytes, then 18 01) had it answering again in 5 seconds,
   with its settings and clock intact.
+- `cw --sidetone` (break-in off, then text to the keyer with command 17): the
+  radio took the text and reported "not transmitting" at every check while it
+  keyed, and break-in was put back afterwards. Not measured with a second
+  receiver.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
@@ -257,8 +261,6 @@ Not yet confirmed:
 
 - Everything that transmits: `cw --tx`, `ptt --tx`, the power cap as seen on
   the radio's own meter, and the watchdog against the real radio.
-- That `cw --sidetone` is silent on the air. It is checked at run time by
-  asking the radio whether it is transmitting, but has not been run.
 - Restoring a menu item (1A 05). Writing an item's own value back was
   accepted; no item has yet been changed and restored. Look over the first
   `restore --dry-run` that lists menu items before letting it write.
