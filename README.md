@@ -194,6 +194,12 @@ Setting up:
 3. Put your own Matrix ID in `operators`.
 4. Have `code-smore` on PATH for receive.
 
+A decoder makes letters out of band noise (lone E's, S's and T's), so the
+bridge gates what it posts: copy only counts if the radio's audio had a signal
+over the noise when it was heard, by the same test the recorder uses
+(`signal_gate`, `gate_db` and `gate_seconds` in `matrix.toml`). What is
+dropped shows in the service's log as "dropped, no signal".
+
 To run it all the time, beside the recorder:
 
 ```

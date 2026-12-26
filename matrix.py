@@ -40,6 +40,9 @@ DEFAULTS = {
     "decoder_stdin": False,  # feed the decoder the radio's audio (`ic705.py stream --wav`) on standard input
     "quiet_seconds": 3.0,   # post copied text after this long with nothing new
     "radio_notices": True,  # say in the room when the radio is switched off, unplugged, or back
+    "signal_gate": True,    # only post copy that came while there was a signal over the noise
+    "gate_db": 6.0,         # how far over the noise counts as a signal
+    "gate_seconds": 8.0,    # copy counts if a signal was heard this recently (the decoder lags)
 }
 HELP = """\
 I copy the CW the radio hears into this room. Commands:
@@ -155,6 +158,7 @@ class Bridge:
         self.procs = []
         self.states = {}                # what the room was last told about the decoder and the radio
         self.tuned_cache = (-1e9, None)
+        self.last_signal = -1e9         # when the audio last had a signal in it
         self.stopping = threading.Event()
 
     # -- the room ---------------------------------------------------------
@@ -261,8 +265,12 @@ class Bridge:
         if feed:
             feed.stdout.close()
         for line in dec.stdout:
-            if time.monotonic() >= self.sent_until:
-                self.copied.put(line)
+            if time.monotonic() < self.sent_until:
+                continue                    # our own sending
+            if self.cfg["signal_gate"] and time.monotonic() - self.last_signal > self.cfg["gate_seconds"]:
+                print(f"dropped, no signal: {clean_copy(line)}", flush=True)     # a decoder makes letters out of noise
+                continue
+            self.copied.put(line)
         code = dec.wait()
         if feed:
             feed.terminate()
@@ -279,6 +287,29 @@ class Bridge:
                 self.states.pop("decoder", None)        # it had been working: this stop is news
             self.note("decoder", why, f"Not copying: {why}. I will keep trying.")
             self.stopping.wait(5 if time.monotonic() - started > 30 else 20)
+
+    def listen(self):
+        """Watch the radio's audio for a signal over the noise, for the gate on what the decoder copies."""
+        import ic705
+        while not self.stopping.is_set():
+            proc = None
+            try:
+                proc = ic705.audio_source(ic705.load_config())
+                detector = ic705.SignalDetector(self.cfg["gate_db"])
+                while not self.stopping.is_set():
+                    chunk = proc.stdout.read(ic705.BLOCK * 2)
+                    if len(chunk) < ic705.BLOCK * 2:
+                        break
+                    if detector.feed(chunk)[0]:
+                        self.last_signal = time.monotonic()
+            except (SystemExit, OSError):
+                pass                        # the radio's sound card is not there
+            finally:
+                if proc:
+                    proc.terminate()
+                    proc.wait()
+                    proc.stdout.close()
+            self.stopping.wait(10)
 
     def note(self, what, state, text, quiet_first=False):
         """Say something in the room when a state changes, not every time it is checked."""
@@ -347,6 +378,8 @@ class Bridge:
         print(f"{self.me} in {self.room}; transmit {'on' if self.transmit else 'off'}; "
               f"operators: {', '.join(self.cfg['operators']) or 'none'}", flush=True)
         jobs = [self.sender, self.poster] + ([self.decoder] if self.cfg["decoder"] else [])
+        if self.cfg["decoder"] and self.cfg["signal_gate"]:
+            jobs.append(self.listen)
         if self.cfg.get("radio_notices", True):
             jobs.append(self.power)
         for job in jobs:

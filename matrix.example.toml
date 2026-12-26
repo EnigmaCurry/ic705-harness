@@ -39,3 +39,11 @@ decoder_stdin = false
 
 # Copied text is posted once nothing new has arrived for this many seconds.
 quiet_seconds = 3.0
+
+# A decoder makes letters out of band noise (lone E's, S's and T's). With the
+# gate on, copy is only posted if the audio had a signal over the noise when
+# it was heard. gate_db is how far over the noise counts; gate_seconds allows
+# for the decoder running behind the audio.
+signal_gate = true
+gate_db = 6.0
+gate_seconds = 8.0

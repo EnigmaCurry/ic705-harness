@@ -716,7 +716,7 @@ class MatrixBridge(unittest.TestCase):
 
     def start(self, **settings):
         cfg = {**matrix.DEFAULTS, "homeserver": self.home.url, "access_token": "sekrit", "room": "!r:test",
-               "operators": ["@op:test"], "quiet_seconds": 0.3, **settings}
+               "operators": ["@op:test"], "quiet_seconds": 0.3, "signal_gate": False, **settings}
         self.bridge = matrix.Bridge(cfg, ic705=[sys.executable, matrix.IC705])
         threading.Thread(target=self.bridge.run, daemon=True).start()
         self.said(lambda s: any("CW bridge is up" in x for x in s))
@@ -793,6 +793,35 @@ class MatrixBridge(unittest.TestCase):
     def test_missing_decoder_is_said_not_fatal(self):
         self.start(decoder="no-such-decoder-program --wpm 20")
         self.said(lambda s: any("no-such-decoder-program is not installed" in x for x in s))
+
+    def test_copy_from_noise_is_not_posted(self):
+        import array
+        import math
+        import random
+        rnd = random.Random(2)
+        noise = array.array("h", [int(rnd.gauss(0, 400)) for _ in range(ic705.BLOCK)]).tobytes()
+        tone = array.array("h", [int(3000 * math.sin(i * 2 * math.pi * 600 / 48000)) for i in range(ic705.BLOCK)]).tobytes()
+        audio_file = os.path.join(self.tmp.name, "audio.py")
+        flag = os.path.join(self.tmp.name, "signal")
+        with open(audio_file, "w") as f:        # stands in for pw-record: noise, or a tone while the flag file exists
+            f.write(f"import os, sys, time\nnoise, tone = {noise!r}, {tone!r}\nwhile True:\n"
+                    f"    sys.stdout.buffer.write(tone if os.path.exists({flag!r}) else noise)\n"
+                    "    sys.stdout.buffer.flush(); time.sleep(0.01)\n")
+        script = os.path.join(self.tmp.name, "decoder.py")
+        with open(script, "w") as f:            # "copies" E from noise, and CQ once the flag file exists
+            f.write(f"import os, time\nwhile True:\n    print('CQ DE W1AW' if os.path.exists({flag!r}) else 'E', flush=True)\n"
+                    "    time.sleep(0.5)\n")
+        real = ic705.audio_source
+        ic705.audio_source = lambda cfg: subprocess.Popen([sys.executable, audio_file], stdout=subprocess.PIPE)
+        try:
+            self.start(decoder=f"{sys.executable} {script}", signal_gate=True, gate_seconds=1.0)
+            time.sleep(3)                       # the detector learns the noise; E's keep coming and are dropped
+            self.assertFalse(any("Received CW" in x for x in self.home.said), self.home.said)
+            open(flag, "w").close()
+            self.said(lambda s: any("Received CW" in x and "CQ DE W1AW" in x for x in s))
+            self.assertFalse(any("`E" in x for x in self.home.said), self.home.said)
+        finally:
+            ic705.audio_source = real
 
     def test_copy_format(self):
         self.assertEqual(matrix.clean_copy("[2026-12-26 13:33:20] > CQ DE W1AW\n"), "CQ DE W1AW")

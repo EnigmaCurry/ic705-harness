@@ -875,6 +875,36 @@ def block_db(chunk):
     return 20 * math.log10(max(1.0, math.sqrt(sum(x * x for x in part) / len(part))) / 32768)
 
 
+class SignalDetector:
+    """Says whether there is a signal in the audio, a tenth of a second at a time.
+
+    The noise floor is the median level of the last two minutes of blocks that
+    were not signal; a block is loud when it is `threshold` dB above that, and
+    there is a signal when three of the last ten blocks were loud (so a single
+    click is not one)."""
+
+    def __init__(self, threshold=6.0):
+        self.threshold = threshold
+        self.floor_blocks = collections.deque(maxlen=1200)
+        self.floor = None
+        self.recent = collections.deque(maxlen=10)
+
+    def feed(self, chunk):
+        """Returns (signal now, this block loud, this block's level in dBFS)."""
+        db = block_db(chunk)
+        if self.floor is None or len(self.floor_blocks) < 30:
+            loud = False                                    # still learning the noise floor
+        else:
+            loud = db > self.floor + self.threshold
+        if not loud:
+            self.floor_blocks.append(db)
+            if len(self.floor_blocks) % 10 == 0:
+                # Dead silence (squelch closed, or the receiver muted while transmitting) is not the floor.
+                self.floor = max(-60.0, statistics.median(self.floor_blocks))
+        self.recent.append(loud)
+        return sum(self.recent) >= 3, loud, db
+
+
 class ActiveRecorder:
     """Keeps only the parts of the audio that have a signal in them.
 
@@ -891,9 +921,7 @@ class ActiveRecorder:
         self.threshold, self.hang = threshold, hang
         self.pre = collections.deque(maxlen=max(1, round(pre * 10)))
         self.tail = max(1, round(tail * 10))
-        self.floor_blocks = collections.deque(maxlen=1200)
-        self.floor = None
-        self.recent = collections.deque(maxlen=10)      # was each of the last ten blocks signal?
+        self.detector = SignalDetector(threshold)
         self.wav = self.path = None
         self.pending = []           # blocks since the last signal, written only if signal comes back
         self.quiet = 0              # blocks since the last signal
@@ -902,18 +930,7 @@ class ActiveRecorder:
 
     def feed(self, chunk, now):
         """One block of audio that ended at clock time `now`."""
-        db = block_db(chunk)
-        if self.floor is None or len(self.floor_blocks) < 30:
-            loud = False                                    # still learning the noise floor
-        else:
-            loud = db > self.floor + self.threshold
-        if not loud:
-            self.floor_blocks.append(db)
-            if len(self.floor_blocks) % 10 == 0:
-                # Dead silence (squelch closed, or the receiver muted while transmitting) is not the floor.
-                self.floor = max(-60.0, statistics.median(self.floor_blocks))
-        self.recent.append(loud)
-        signal_now = sum(self.recent) >= 3
+        signal_now, loud, db = self.detector.feed(chunk)
         if self.wav is None:
             if signal_now:
                 self.open(now)
@@ -965,7 +982,7 @@ class ActiveRecorder:
         self.wav = None
         self.files += 1
         self.log(f"          ended: {self.blocks / 10:.0f} s, peak {self.peak:.0f} dBFS, "
-                 f"noise floor {self.floor:.0f} dBFS")
+                 f"noise floor {self.detector.floor:.0f} dBFS")
 
 
 def record_active(args, cfg):
