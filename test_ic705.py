@@ -775,7 +775,7 @@ class MatrixBridge(unittest.TestCase):
             f.write("import time\nprint('[13:33:20] > CQ CQ DE W1AW', flush=True)\ntime.sleep(0.1)\n"
                     "print('[13:33:25] > K', flush=True)\ntime.sleep(30)\n")
         self.start(decoder=f"{sys.executable} {script}")
-        self.said(lambda s: "CQ CQ DE W1AW K" in s)
+        self.said(lambda s: "Received CW (7.030): `CQ CQ DE W1AW K`" in s)
 
     def test_decoder_is_restarted_and_radio_power_is_reported(self):
         script = os.path.join(self.tmp.name, "decoder.py")
@@ -783,7 +783,7 @@ class MatrixBridge(unittest.TestCase):
             f.write("print('[1] > CQ', flush=True)\n")             # copies once, then dies
         self.start(decoder=f"{sys.executable} {script}")
         self.said(lambda s: any("Not copying: the decoder stopped (exit 0)" in x for x in s))
-        self.said(lambda s: "CQ" in s)
+        self.said(lambda s: "Received CW (7.030): `CQ`" in s)
         self.assertFalse(any("radio" in x.lower() and "switched off" in x for x in self.home.said))
         self.fake.on = False
         self.said(lambda s: "The radio has been switched off." in s, seconds=30)

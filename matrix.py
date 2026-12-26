@@ -12,6 +12,7 @@ alone (they are for the people there, or an agent). The room must not be
 encrypted. Settings are in matrix.toml (see matrix.example.toml).
 """
 import argparse
+import html
 import json
 import os
 import queue
@@ -109,11 +110,13 @@ class Matrix:
         except MatrixError:
             return False
 
-    def say(self, room_id, text, notice=False):
+    def say(self, room_id, text, notice=False, html=None):
         self.txn += 1
+        content = {"msgtype": "m.notice" if notice else "m.text", "body": text}
+        if html:
+            content.update(format="org.matrix.custom.html", formatted_body=html)
         self.call("PUT", f"/rooms/{urllib.parse.quote(room_id, safe='')}/send/m.room.message/"
-                         f"ic705-{os.getpid()}-{int(time.time())}-{self.txn}",
-                  {"msgtype": "m.notice" if notice else "m.text", "body": text})
+                         f"ic705-{os.getpid()}-{int(time.time())}-{self.txn}", content)
 
     def sync(self, since, room_id, timeout_ms=25000):
         """Returns (next token, [(sender, text), ...]) for new text messages in the room."""
@@ -151,14 +154,15 @@ class Bridge:
         self.copied = queue.Queue()     # lines from the decoder
         self.procs = []
         self.states = {}                # what the room was last told about the decoder and the radio
+        self.tuned_cache = (-1e9, None)
         self.stopping = threading.Event()
 
     # -- the room ---------------------------------------------------------
 
-    def say(self, text, notice=True):
-        print(("" if notice else "copied: ") + text, flush=True)      # the service's log shows what the room was told
+    def say(self, text, notice=True, html=None):
+        print(text, flush=True)         # the service's log shows what the room was told
         try:
-            self.matrix.say(self.room, text, notice)
+            self.matrix.say(self.room, text, notice, html)
         except MatrixError as e:
             print(f"Could not post to the room: {e}", file=sys.stderr)
 
@@ -307,8 +311,27 @@ class Bridge:
             except queue.Empty:
                 pass
             if lines and (time.monotonic() - last >= self.cfg["quiet_seconds"] or sum(map(len, lines)) > 400):
-                self.say(" ".join(lines), notice=False)
+                self.say_copy(" ".join(lines))
                 lines = []
+
+    def say_copy(self, text):
+        """Copied CW, labelled as such so it cannot be taken for anything else said in the room:
+        Received CW (144.060): `CQ CQ CQ TEST`"""
+        text = text.replace("`", "'")
+        label = f"Received CW ({self.tuned()})" if self.tuned() else "Received CW"
+        self.say(f"{label}: `{text}`", notice=False, html=f"{label}: <code>{html.escape(text)}</code>")
+
+    def tuned(self):
+        """Where the radio is tuned, in MHz, as "144.060"; asked at most every 15 seconds."""
+        at, value = self.tuned_cache
+        if time.monotonic() - at > 15:
+            code, out = self.run_ic705("freq", timeout=15)
+            m = re.match(r"([0-9]+\.[0-9]+) MHz", out) if code == 0 else None
+            if m:               # to the kHz, and finer only when the radio is tuned finer
+                value = m.group(1).rstrip("0")
+                value += "0" * max(0, 3 - len(value.split(".")[1]))
+            self.tuned_cache = (time.monotonic(), value if m else value)
+        return self.tuned_cache[1]
 
     # -- running ----------------------------------------------------------
 

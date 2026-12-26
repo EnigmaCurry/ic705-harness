@@ -164,7 +164,9 @@ cp matrix.example.toml matrix.toml      then fill it in
 A bot that joins one Matrix room and bridges it to CW:
 
 - **Radio to room.** A decoder program copies what the radio hears and the
-  bot posts the text once it goes quiet. The decoder is
+  bot posts the text once it goes quiet, labelled so it cannot be mistaken
+  for anything else said in the room:
+  ``Received CW (144.060): `CQ CQ CQ TEST` ``. The decoder is
   [code-smore](https://github.com/EnigmaCurry/code-smore) by default, but
   anything that prints what it copies will do.
 - **Room to radio, only on request.** `!tx TEXT` from an operator sends TEXT
