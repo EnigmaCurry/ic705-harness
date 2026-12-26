@@ -351,6 +351,9 @@ Measured on this IC-705 on 2026-12-26:
   command running alongside it (0.06 s, 0.13 s with the scope streaming), the
   scope switched on and off again (the radio sends no scope data while its
   own scope screen is closed), and a preset loaded from the page.
+- CW sidetone in the USB audio: absent by default; present (about -29 dBFS)
+  with menu 0112 "AF Beep/Speech... Output" ON. Tested with `cw --sidetone`,
+  not yet while really transmitting.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
