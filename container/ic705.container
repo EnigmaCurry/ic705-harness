@@ -1,6 +1,6 @@
 # Podman quadlet: the harness in a container, as a systemd user service.
 #
-#   container/rebuild                                   build the image from GitHub
+#   container/rebuild                                   build the image (from GitHub; --local for this machine)
 #   cp container/ic705.container ~/.config/containers/systemd/
 #   systemctl --user daemon-reload && systemctl --user start ic705
 #   journalctl --user -u ic705 -f

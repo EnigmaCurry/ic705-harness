@@ -1,9 +1,44 @@
-#!/bin/sh
-# Build the image afresh from what is on GitHub now (the harness and
-# code-smore), then restart the service if it is installed.
-set -e
-podman build --no-cache --pull=newer -t localhost/ic705-harness:latest \
-    -f https://raw.githubusercontent.com/EnigmaCurry/ic705-harness/master/Containerfile "$@"
+#!/bin/bash
+# Build the container image, then restart the service if it is installed.
+#
+#   container/rebuild            from GitHub: the latest pushed harness and code-smore
+#   container/rebuild --local    from the checkouts on this machine, as they are now
+#                                (uncommitted changes included; files git ignores,
+#                                such as matrix.toml and recordings, are left out)
+#
+# Other repositories or branches: HARNESS_REPO, HARNESS_REF, CODE_SMORE_REPO,
+# CODE_SMORE_REF. For --local, CODE_SMORE_DIR if code-smore is not beside the harness.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+from_github() {     # name, repository, branch
+    git clone --quiet --depth 1 --branch "$3" "$2" "$work/$1"
+    git -C "$work/$1" rev-parse --short HEAD > "$work/$1/.revision"
+    rm -rf "$work/$1/.git"
+}
+
+from_checkout() {   # name, directory
+    mkdir "$work/$1"
+    git -C "$2" ls-files -z --cached --others --exclude-standard \
+        | tar -C "$2" --null --files-from=- --ignore-failed-read -cf - 2>/dev/null | tar -C "$work/$1" -xf -
+    echo "$(git -C "$2" describe --always --dirty) (local)" > "$work/$1/.revision"
+}
+
+if [ "${1:-}" = "--local" ]; then
+    shift
+    from_checkout harness "$here"
+    from_checkout code-smore "${CODE_SMORE_DIR:-$here/../code-smore}"
+else
+    from_github harness "${HARNESS_REPO:-https://github.com/EnigmaCurry/ic705-harness.git}" "${HARNESS_REF:-master}"
+    from_github code-smore "${CODE_SMORE_REPO:-https://github.com/EnigmaCurry/code-smore.git}" "${CODE_SMORE_REF:-master}"
+fi
+echo "harness $(cat "$work/harness/.revision"), code-smore $(cat "$work/code-smore/.revision")"
+
+podman build --pull=newer -t localhost/ic705-harness:latest -f "$work/harness/Containerfile" \
+    --build-context harness-src="$work/harness" --build-context code-smore-src="$work/code-smore" "$@" "$work"
+
 if systemctl --user cat ic705.service >/dev/null 2>&1; then
     systemctl --user restart ic705.service
     echo "Restarted ic705.service."
