@@ -21,7 +21,10 @@ README.md for the commands. Python standard library only; keep it that way.
 
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command
   line, `web.py` and `rig.html` are the live rig page (it must never gain a
-  way to transmit). `test_ic705.py` runs the command line against a pretend radio:
+  way to transmit). `matrix.py` is the Matrix bridge: it transmits only by
+  running `ic705.py cw ... --tx`, never by its own CI-V, and only for
+  `operators`. Do not start it with transmit on, or type in its room as an
+  operator, unless the user asked for that transmission. `test_ic705.py` runs the command line against a pretend radio:
   `python3 -m unittest`.
 - When a CI-V command is confirmed (or found wrong) on the real radio, update
   "Not yet confirmed on hardware" in README.md.

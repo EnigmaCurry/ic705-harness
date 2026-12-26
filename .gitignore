@@ -1,3 +1,5 @@
 *.wav
 *.csv
 __pycache__/
+matrix.toml
+recordings/

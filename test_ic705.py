@@ -17,6 +17,7 @@ import unittest
 
 import civ
 import ic705
+import matrix
 import web
 
 
@@ -475,6 +476,132 @@ class WebPage(unittest.TestCase):
         s = self.state(lambda s: s.get("scope", {}).get("sweep"))
         self.assertEqual((s["scope"]["sweep"]["lo"], s["scope"]["sweep"]["hi"]), (7000000, 7100000))
         self.assertEqual(len(s["scope"]["sweep"]["points"]), 41)
+
+
+class FakeHomeserver:
+    """Enough of a Matrix homeserver for the bridge: one room, messages in and out."""
+
+    def __init__(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.said, self.incoming, self.batch = [], [], 0
+        home = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def reply(self, code, body):
+                data = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                if self.headers["Authorization"] != "Bearer sekrit":
+                    return self.reply(401, {"error": "bad token"})
+                path = self.path.split("?")[0]
+                if path.endswith("/account/whoami"):
+                    return self.reply(200, {"user_id": "@bot:test"})
+                if path.endswith("/state/m.room.encryption"):
+                    return self.reply(404, {"error": "not found"})
+                if path.endswith("/sync"):
+                    if "since=" not in self.path:
+                        return self.reply(200, {"next_batch": "0", "rooms": {"join": {"!r:test": {"timeline": {"events": [
+                            {"type": "m.room.message", "sender": "@op:test", "content": {"msgtype": "m.text", "body": "OLD"}}]}}}}})
+                    end = time.monotonic() + 0.3
+                    while not home.incoming and time.monotonic() < end:
+                        time.sleep(0.02)
+                    events, home.incoming = home.incoming, []
+                    home.batch += 1
+                    return self.reply(200, {"next_batch": str(home.batch), "rooms": {"join": {"!r:test": {"timeline": {"events": [
+                        {"type": "m.room.message", "sender": s, "content": {"msgtype": "m.text", "body": b}} for s, b in events]}}}}})
+                self.reply(404, {"error": "?"})
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"] or 0))
+                self.reply(200, {"room_id": "!r:test"})
+
+            def do_PUT(self):
+                home.said.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["body"])
+                self.reply(200, {"event_id": "$x"})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+
+class MatrixBridge(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeRadio()
+        self.home = FakeHomeserver()
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["IC705_CONFIG"] = os.path.join(self.tmp.name, "none.toml")
+        os.environ["IC705_PORT"] = self.fake.path
+        self.bridge = None
+
+    def tearDown(self):
+        if self.bridge:
+            self.bridge.stop()
+        self.home.server.shutdown()
+        self.home.server.server_close()
+        self.tmp.cleanup()
+
+    def start(self, **settings):
+        cfg = {**matrix.DEFAULTS, "homeserver": self.home.url, "access_token": "sekrit", "room": "!r:test",
+               "operators": ["@op:test"], "quiet_seconds": 0.3, **settings}
+        self.bridge = matrix.Bridge(cfg, ic705=[sys.executable, matrix.IC705])
+        threading.Thread(target=self.bridge.run, daemon=True).start()
+        self.said(lambda s: any("CW bridge is up" in x for x in s))
+        time.sleep(0.2)             # past the first sync, which only marks where to start
+
+    def said(self, until, seconds=20):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if until(self.home.said):
+                return self.home.said
+            time.sleep(0.05)
+        self.fail(f"the room only heard: {self.home.said}")
+
+    def test_operator_message_is_keyed(self):
+        self.start(transmit=True)
+        self.home.incoming.append(("@op:test", "cq de test"))
+        self.said(lambda s: any(x.startswith("Sent.") for x in s))
+        self.assertEqual("".join(self.fake.keyed), "CQ DE TEST")
+        self.assertFalse(self.fake.transmitting)
+        self.assertNotIn("OLD", "".join(self.fake.keyed))      # nothing from before the bot started
+
+    def test_others_and_transmit_off_do_not_key(self):
+        self.start(transmit=False)
+        self.home.incoming.append(("@op:test", "cq"))
+        self.said(lambda s: any("Transmit is off" in x for x in s))
+        self.home.incoming.append(("@stranger:test", "!tx on"))
+        self.said(lambda s: any("Only an operator" in x for x in s))
+        self.home.incoming.append(("@op:test", "!tx on"))
+        self.said(lambda s: any("Transmit from this room is on" in x for x in s))
+        self.home.incoming.append(("@stranger:test", "cq"))
+        self.said(lambda s: any("not an operator" in x for x in s))
+        self.assertEqual(self.fake.keyed, [])
+        self.assertEqual(self.fake.tx_log, [])
+
+    def test_what_cannot_be_sent_is_reported(self):
+        self.start(transmit=True)
+        self.home.incoming.append(("@op:test", "hello ~ world"))
+        self.said(lambda s: any(x.startswith("NOT sent.") and "~" in x for x in s))
+        self.assertEqual(self.fake.keyed, [])
+
+    def test_copied_text_is_posted(self):
+        script = os.path.join(self.tmp.name, "decoder.py")
+        with open(script, "w") as f:
+            f.write("import time\nprint('[13:33:20] > CQ CQ DE W1AW', flush=True)\ntime.sleep(0.1)\n"
+                    "print('[13:33:25] > K', flush=True)\ntime.sleep(30)\n")
+        self.start(decoder=f"{sys.executable} {script}")
+        self.said(lambda s: "CQ CQ DE W1AW K" in s)
+
+    def test_copy_format(self):
+        self.assertEqual(matrix.clean_copy("[2026-12-26 13:33:20] > CQ DE W1AW\n"), "CQ DE W1AW")
+        self.assertEqual(matrix.clean_copy("\x1b[2mTEST\x1b[22m"), "TEST")
 
 
 if __name__ == "__main__":

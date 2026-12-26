@@ -1,0 +1,40 @@
+# Settings for matrix.py, the Matrix <-> CW bridge.
+# Copy to matrix.toml (which git ignores: it holds the bot's access token).
+
+homeserver = "https://matrix.example.org"
+
+# The bot account's access token. Make an account for the bot, log in as it,
+# and copy the token (in Element: Settings > Help & About > Access Token).
+access_token = ""
+
+# The room: its ID (!abc:example.org) or an alias (#cw:example.org).
+# Encryption must be off in this room. Invite the bot; it joins when started.
+room = ""
+
+# Matrix IDs that may make the radio transmit. Everything they type in the
+# room (other than ! commands) goes on the air under the station's call sign.
+operators = ["@you:example.org"]
+
+# false: nothing from the room is transmitted. An operator can still switch
+# it on for one run with "!tx on".
+transmit = false
+
+# Key speed for sending; 0 leaves the radio's own setting.
+wpm = 0
+
+# The program that copies CW. It must print what it copies, a line at a time.
+# code-smore prints "[time] > TEXT"; the bridge posts the TEXT part.
+# Leave empty to bridge transmit only.
+#
+# With code-smore, "--device pipewire" reads the radio's audio (the bridge
+# points PipeWire at the radio for it). --tone is the pitch the station is
+# heard at: 600 Hz when tuned dead on with the radio's CW pitch at 600.
+# --wpm is the rough speed to expect.
+decoder = "code-smore receive --device pipewire --wpm 20 --tone 600 --threshold 0.03 --text"
+
+# true: the decoder gets the radio's audio on standard input, as WAV
+# (`ic705.py stream --wav`). false: the decoder opens the audio itself.
+decoder_stdin = false
+
+# Copied text is posted once nothing new has arrived for this many seconds.
+quiet_seconds = 3.0

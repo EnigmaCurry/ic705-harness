@@ -135,6 +135,46 @@ network; there is no password, so do that only on a network you trust.
 `http://127.0.0.1:7050/?demo` draws made-up signals on the scope, to see what
 it looks like on a quiet band.
 
+## The Matrix bridge
+
+```
+cp matrix.example.toml matrix.toml      then fill it in
+./matrix.py
+```
+
+A bot that joins one Matrix room and bridges it to CW:
+
+- **Room to radio.** What an operator types is sent as CW by
+  `ic705.py cw TEXT --tx`, so the `[tx]` limits, the SWR stop and the watchdog
+  apply. The bot answers "Sent." with what was keyed, or "NOT sent." with the
+  reason (not in CW mode, a character Morse does not have, longer than
+  `max_seconds`, and so on). One message is one transmission; they queue.
+- **Radio to room.** A decoder program copies what the radio hears and the
+  bot posts the text once it goes quiet. The decoder is
+  [code-smore](https://github.com/EnigmaCurry/code-smore) by default, but
+  anything that prints what it copies will do.
+
+Who can transmit: only the Matrix IDs under `operators`, and only while
+transmit is on (`transmit = true` in `matrix.toml`, or `!tx on` in the room
+for one run). Everyone else in the room can read, and gets told their
+message was not sent. Messages from before the bot started are never sent.
+Commands in the room: `!status`, `!stop` (stop sending now), `!tx on|off`,
+`!help`.
+
+Setting up:
+
+1. Make a Matrix account for the bot and put its access token in
+   `matrix.toml` (git ignores that file).
+2. Make a room with encryption **off** (the bot cannot read encrypted rooms;
+   it refuses to start in one) and invite the bot.
+3. Put your own Matrix ID in `operators`.
+4. Have `code-smore` on PATH for receive.
+
+The decoder listens at one pitch (`--tone`), so a station is only copied when
+it is tuned to sound at that pitch. With menu 0112 on (sidetone in the USB
+audio) the decoder would also copy your own sending; the bot ignores the
+decoder while it is transmitting and for a moment after.
+
 ## Presets: the whole radio state
 
 `preset save` asks the radio for everything it will tell: both VFOs
@@ -354,6 +394,10 @@ Measured on this IC-705 on 2026-12-26:
 - CW sidetone in the USB audio: absent by default; present (about -29 dBFS)
   with menu 0112 "AF Beep/Speech... Output" ON. Tested with `cw --sidetone`,
   not yet while really transmitting.
+- code-smore copying the radio live through PipeWire (`--device pipewire`):
+  sidetone "TEST DE AI7XP TEST" came out as `TESTDEAI7XPTEST`; a recorded
+  contact decoded from the WAV file with `--tone` set to the pitch the
+  station was actually at (460 Hz, not 600).
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
