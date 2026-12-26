@@ -163,22 +163,25 @@ cp matrix.example.toml matrix.toml      then fill it in
 
 A bot that joins one Matrix room and bridges it to CW:
 
-- **Room to radio.** What an operator types is sent as CW by
-  `ic705.py cw TEXT --tx`, so the `[tx]` limits, the SWR stop and the watchdog
-  apply. The bot answers "Sent." with what was keyed, or "NOT sent." with the
-  reason (not in CW mode, a character Morse does not have, longer than
-  `max_seconds`, and so on). One message is one transmission; they queue.
 - **Radio to room.** A decoder program copies what the radio hears and the
   bot posts the text once it goes quiet. The decoder is
   [code-smore](https://github.com/EnigmaCurry/code-smore) by default, but
   anything that prints what it copies will do.
+- **Room to radio, only on request.** `!tx TEXT` from an operator sends TEXT
+  as CW by `ic705.py cw TEXT --tx`, so the `[tx]` limits, the SWR stop and the
+  watchdog apply. The bot answers "Sent." with what was keyed, or "NOT sent."
+  with the reason (not in CW mode, a character Morse does not have, longer
+  than `max_seconds`, and so on). One `!tx` is one transmission; they queue.
 
-Who can transmit: only the Matrix IDs under `operators`, and only while
-transmit is on (`transmit = true` in `matrix.toml`, or `!tx on` in the room
-for one run). Everyone else in the room can read, and gets told their
-message was not sent. Messages from before the bot started are never sent.
-Commands in the room: `!status`, `!stop` (stop sending now), `!tx on|off`,
-`!help`.
+Nothing else typed in the room is sent, so the room can be used for
+conversation, including with an agent that controls the radio. The bot only
+acts on its own commands: `!tx TEXT`, `!stop` (stop sending now), `!status`
+and `!help`.
+
+Two things guard `!tx`. `transmit` in `matrix.toml` is the master switch:
+while it is `false`, `!tx` is refused for everyone and nothing in the room can
+change that. With it `true`, only the Matrix IDs under `operators` can use
+`!tx`. Messages from before the bot started are never acted on.
 
 Setting up:
 

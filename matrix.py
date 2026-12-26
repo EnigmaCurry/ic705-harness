@@ -2,13 +2,14 @@
 """A Matrix bot that bridges a chat room to CW on the radio.
 
 What the radio hears is decoded (by code-smore, or any program that prints the
-text it copies) and posted to the room. What an operator types in the room is
-sent as CW with the harness's guarded transmit: `ic705.py cw TEXT --tx`, so the
-power cap, time limit, SWR stop and watchdog all apply.
+text it copies) and posted to the room. `!tx TEXT` from an operator is sent as
+CW with the harness's guarded transmit: `ic705.py cw TEXT --tx`, so the power
+cap, time limit, SWR stop and watchdog all apply.
 
-Only the Matrix IDs listed as `operators` can make the radio transmit, and only
-when `transmit = true`. Everyone else in the room can read. The room must not
-be encrypted. Settings are in matrix.toml (see matrix.example.toml).
+Nothing is transmitted unless an operator says `!tx TEXT`, and not even then
+unless `transmit = true` in matrix.toml. Ordinary messages in the room are left
+alone (they are for the people there, or an agent). The room must not be
+encrypted. Settings are in matrix.toml (see matrix.example.toml).
 """
 import argparse
 import json
@@ -40,11 +41,12 @@ DEFAULTS = {
     "radio_notices": True,  # say in the room when the radio is switched off, unplugged, or back
 }
 HELP = """\
-Type a message and I send it as CW. Commands:
-!status   the radio's frequency, mode and meter
-!stop     stop sending now
-!tx on | off   allow or stop transmitting from this room (until I am restarted)
-!help     this"""
+I copy the CW the radio hears into this room. Commands:
+!tx TEXT   send TEXT as CW (operators only, and only if transmit = true in matrix.toml)
+!stop      stop sending now
+!status    the radio's frequency, mode and meter
+!help      this
+Anything that does not start with one of these is left alone."""
 
 
 class MatrixError(Exception):
@@ -165,33 +167,35 @@ class Bridge:
         return p.returncode, (p.stdout + p.stderr).strip()
 
     def on_message(self, sender, text):
+        """Only messages that start with one of the bridge's ! commands concern it. Everything
+        else is conversation, for the people in the room and any agent listening there."""
         if sender == self.me:
             return
         text = text.strip()
+        if not text.startswith("!"):
+            return
+        word, _, rest = text[1:].partition(" ")
+        word, rest = word.lower(), rest.strip()
         operator = sender in self.cfg["operators"]
-        if text.startswith("!"):
-            word, _, rest = text[1:].partition(" ")
-            word = word.lower()
-            if word == "help":
-                self.say(HELP)
-            elif word == "status":
-                self.say(self.run_ic705("status")[1] + f"\ntransmit from this room: {'on' if self.transmit else 'off'}")
-            elif not operator:
-                self.say("Only an operator can do that.")
-            elif word == "stop":
+        if word == "help":
+            self.say(HELP)
+        elif word == "status":
+            self.say(self.run_ic705("status")[1] + f"\n!tx is {'allowed' if self.transmit else 'switched off in matrix.toml'}")
+        elif word == "stop":
+            if operator:
                 self.stop_sending()
                 self.say("Stopped.")
-            elif word == "tx" and rest.strip().lower() in ("on", "off"):
-                self.transmit = rest.strip().lower() == "on"
-                self.say(f"Transmit from this room is {'on' if self.transmit else 'off'}.")
             else:
-                self.say(HELP)
-        elif not operator:
-            self.say(f"{sender} is not an operator here, so that was not sent.")
-        elif not self.transmit:
-            self.say("Transmit is off, so that was not sent. (!tx on, or transmit = true in matrix.toml)")
-        else:
-            self.outbox.put(text)
+                self.say("Only an operator can do that.")
+        elif word == "tx":
+            if not self.transmit:
+                self.say("NOT sent. Transmitting from this room is switched off (transmit = false in matrix.toml).")
+            elif not operator:
+                self.say(f"NOT sent. {sender} is not an operator here.")
+            elif not rest:
+                self.say("!tx TEXT sends TEXT as CW.")
+            else:
+                self.outbox.put(rest)
 
     # -- transmit ---------------------------------------------------------
 
@@ -324,7 +328,7 @@ class Bridge:
             jobs.append(self.power)
         for job in jobs:
             threading.Thread(target=job, daemon=True).start()
-        self.say("CW bridge is up. " + ("Operators' messages are sent as CW." if self.transmit else "Transmit is off.")
+        self.say("CW bridge is up. " + ("Operators can send with !tx TEXT." if self.transmit else "Transmit is off.")
                  + (" Copying what the radio hears." if self.cfg["decoder"] else " No decoder is set, so nothing is copied.")
                  + " !help for commands.")
         since, wait = None, 1

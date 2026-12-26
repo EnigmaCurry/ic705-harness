@@ -732,28 +732,40 @@ class MatrixBridge(unittest.TestCase):
 
     def test_operator_message_is_keyed(self):
         self.start(transmit=True)
-        self.home.incoming.append(("@op:test", "cq de test"))
+        self.home.incoming.append(("@op:test", "this is just chat, not for the radio"))
+        self.home.incoming.append(("@op:test", "!tx cq de test"))
         self.said(lambda s: any(x.startswith("Sent.") for x in s))
         self.assertEqual("".join(self.fake.keyed), "CQ DE TEST")
         self.assertFalse(self.fake.transmitting)
         self.assertNotIn("OLD", "".join(self.fake.keyed))      # nothing from before the bot started
 
-    def test_others_and_transmit_off_do_not_key(self):
+    def test_transmit_off_in_the_settings_cannot_be_overridden_from_the_room(self):
         self.start(transmit=False)
-        self.home.incoming.append(("@op:test", "cq"))
-        self.said(lambda s: any("Transmit is off" in x for x in s))
-        self.home.incoming.append(("@stranger:test", "!tx on"))
-        self.said(lambda s: any("Only an operator" in x for x in s))
+        self.home.incoming.append(("@op:test", "!tx cq"))
+        self.said(lambda s: any("switched off (transmit = false" in x for x in s))
         self.home.incoming.append(("@op:test", "!tx on"))
-        self.said(lambda s: any("Transmit from this room is on" in x for x in s))
-        self.home.incoming.append(("@stranger:test", "cq"))
-        self.said(lambda s: any("not an operator" in x for x in s))
+        self.said(lambda s: sum("switched off (transmit = false" in x for x in s) == 2)
+        self.assertEqual(self.fake.keyed, [])
+        self.assertEqual(self.fake.tx_log, [])
+
+    def test_only_operators_transmit_and_chat_is_left_alone(self):
+        self.start(transmit=True)
+        self.home.incoming.append(("@stranger:test", "!tx cq"))
+        self.said(lambda s: any("@stranger:test is not an operator" in x for x in s))
+        self.home.incoming.append(("@stranger:test", "!stop"))
+        self.said(lambda s: any("Only an operator" in x for x in s))
+        before = len(self.home.said)
+        self.home.incoming.append(("@op:test", "cq cq de test"))             # no !tx: conversation
+        self.home.incoming.append(("@op:test", "!frequency 144.060"))        # some other bot's command
+        self.home.incoming.append(("@op:test", "!help"))
+        self.said(lambda s: any("!tx TEXT" in x for x in s[before:]))
+        self.assertEqual(len(self.home.said), before + 1)                    # only !help was answered
         self.assertEqual(self.fake.keyed, [])
         self.assertEqual(self.fake.tx_log, [])
 
     def test_what_cannot_be_sent_is_reported(self):
         self.start(transmit=True)
-        self.home.incoming.append(("@op:test", "hello ~ world"))
+        self.home.incoming.append(("@op:test", "!tx hello ~ world"))
         self.said(lambda s: any(x.startswith("NOT sent.") and "~" in x for x in s))
         self.assertEqual(self.fake.keyed, [])
 

@@ -11,12 +11,13 @@ access_token = ""
 # Encryption must be off in this room. Invite the bot; it joins when started.
 room = ""
 
-# Matrix IDs that may make the radio transmit. Everything they type in the
-# room (other than ! commands) goes on the air under the station's call sign.
+# Matrix IDs that may transmit. An operator sends CW by typing "!tx TEXT" in
+# the room; it goes on the air under the station's call sign. Nothing else
+# typed in the room is ever sent.
 operators = ["@you:example.org"]
 
-# false: nothing from the room is transmitted. An operator can still switch
-# it on for one run with "!tx on".
+# The master switch. false: "!tx" is refused for everyone, and nothing in the
+# room can turn it on. true: operators may use "!tx".
 transmit = false
 
 # Key speed for sending; 0 leaves the radio's own setting.
