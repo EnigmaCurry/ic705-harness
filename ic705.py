@@ -10,6 +10,7 @@ import json
 import os
 import re
 import select
+import shutil
 import signal
 import statistics
 import sys
@@ -791,7 +792,70 @@ def cmd_memory(args, cfg):
 
 # -- commands: audio ---------------------------------------------------------
 
+def next_split(now, minutes):
+    """The next clock time that is a whole number of `minutes` (60: the top of the hour)."""
+    step = minutes * 60
+    return (int(now) // step + 1) * step
+
+
+def recording_name(now, freq_mode=None):
+    """20261226-130000_144.025000-CW.wav"""
+    name = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+    if freq_mode:
+        name += f"_{freq_mode[0] / 1e6:.6f}-{freq_mode[1]}"
+    return name + ".wav"
+
+
+def tuned_to(args, cfg):
+    """(Hz, mode) for a file name, or None if the radio is off or busy; recording goes on either way."""
+    try:
+        r = open_radio(args, cfg)
+        try:
+            return r.freq(), r.mode()[0]
+        finally:
+            r.port.close()
+            OPEN_PORTS.remove(r.port)
+    except (SystemExit, OSError, CivError):
+        return None
+
+
+def record_continuous(args, cfg):
+    """One file after another until interrupted, split on the clock. Each new file starts
+    before the last one stops, so nothing is lost at the join (they overlap by about half a second)."""
+    def interrupt(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, interrupt)
+    os.makedirs(args.path, exist_ok=True)
+    listen = audio.Listen(cfg, args.listen)
+    rec = None
+    try:
+        while True:
+            free = shutil.disk_usage(args.path).free / 1e9
+            if free < args.min_free_gb:
+                print(f"Stopping: {free:.1f} GB free on disk, less than --min-free-gb {args.min_free_gb:g}.")
+                break
+            now = time.time()
+            path = os.path.join(args.path, recording_name(now, tuned_to(args, cfg)))
+            new = audio.Recorder(path, cfg)
+            if rec:
+                rec.proc.terminate()
+                rec.proc.wait()
+            rec = new
+            print(f"Recording {path}", flush=True)
+            time.sleep(max(1, next_split(now, args.minutes) - time.time()))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if rec:
+            rec.proc.terminate()
+            rec.proc.wait()
+            print(f"Stopped; last file {rec.path}")
+        listen.stop()
+
+
 def cmd_record(args, cfg):
+    if args.continuous:
+        return record_continuous(args, cfg)
     listen = audio.Listen(cfg, args.listen)
     rec = audio.Recorder(args.path, cfg)
     try:
@@ -869,6 +933,7 @@ def cmd_scope(args, cfg):
     was_on = r.read([0x27, 0x10])
     if was_on == b"\x00":
         r.ask([0x27, 0x10, 0x01])
+    out_was = r.read([0x27, 0x11])
     r.ask([0x27, 0x11, 0x01])
     sweeps, state = [], {}
     try:
@@ -881,7 +946,8 @@ def cmd_scope(args, cfg):
                 print(f.data.hex(" "))
             parse_scope(sweeps, state, f.data[2:])
     finally:
-        r.read([0x27, 0x11, 0x00])
+        if out_was != b"\x01":              # leave the data output on if something else (the rig page) had it on
+            r.read([0x27, 0x11, 0x00])
         if was_on == b"\x00":
             r.read([0x27, 0x10, 0x00])
     if not sweeps:
@@ -1191,9 +1257,14 @@ def main(argv=None):
     sp.add_argument("--force", action="store_true", help="write over a channel that is in use")
 
     sp = add("record", cmd_record, "record receive audio to a WAV file")
-    sp.add_argument("path")
+    sp.add_argument("path", help="the WAV file; with --continuous, the directory for the files")
     sp.add_argument("--seconds", type=float, default=5)
     sp.add_argument("--listen", action="store_true", help="also play it on the default output")
+    sp.add_argument("--continuous", action="store_true",
+                    help="record until interrupted, a new file in directory PATH each hour on the hour")
+    sp.add_argument("--minutes", type=int, default=60, help="with --continuous: length of each file (default 60)")
+    sp.add_argument("--min-free-gb", type=float, default=5,
+                    help="with --continuous: stop when the disk has less than this free (default 5)")
     add("listen", cmd_listen, "play receive audio on the default output").add_argument("--seconds", type=float)
     add("analyze", cmd_analyze, "measure a recording").add_argument("path")
 

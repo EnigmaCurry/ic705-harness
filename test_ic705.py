@@ -397,6 +397,15 @@ class Harness(unittest.TestCase):
         self.assertTrue(self.fake.transmitting)
 
 
+class ContinuousRecording(unittest.TestCase):
+    def test_files_split_on_the_clock(self):
+        at = time.mktime((2026, 12, 26, 13, 4, 30, 0, 0, -1))
+        self.assertEqual(time.strftime("%H:%M:%S", time.localtime(ic705.next_split(at, 60))), "14:00:00")
+        self.assertEqual(time.strftime("%H:%M:%S", time.localtime(ic705.next_split(at, 10))), "13:10:00")
+        self.assertEqual(ic705.recording_name(at, (144025000, "CW")), "20261226-130430_144.025000-CW.wav")
+        self.assertEqual(ic705.recording_name(at), "20261226-130430.wav")
+
+
 class WebPage(unittest.TestCase):
     """The web service against the pretend radio."""
 

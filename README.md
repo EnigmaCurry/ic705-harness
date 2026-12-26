@@ -87,6 +87,7 @@ Then:
 ./ic705.py preset list
 
 ./ic705.py record out.wav --seconds 5 [--listen]
+./ic705.py record recordings --continuous     until Ctrl-C: a new file each hour, on the hour
 ./ic705.py listen                    receive audio on the computer's default output
 ./ic705.py analyze out.wav
 
@@ -202,6 +203,15 @@ A good habit: `./ic705.py preset save home` once the radio is how you like it,
 and `./ic705.py preset save before-NAME` before any experiment.
 
 ## Audio
+
+`record DIR --continuous` records until you stop it (Ctrl-C), into files named
+by start time, frequency and mode, such as
+`20261226-130000_144.025000-CW.wav`. A new file starts each hour on the hour
+(`--minutes N` for another length); the new one starts before the old one
+stops, so the two overlap by about half a second and nothing is lost between
+them. An hour is about 350 MB. It stops by itself when the disk has less than
+5 GB free (`--min-free-gb`). The frequency in the name is read when the file
+starts; retuning during a file does not rename it.
 
 Over USB the radio is a sound card (a PCM2901 codec). `record` writes mono,
 48 kHz, 16-bit and prints the peak and RMS level and `~N Hz`: half the
