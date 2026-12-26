@@ -339,6 +339,57 @@ class Harness(unittest.TestCase):
         self.assertEqual(civ.unbcd(self.fake.store["140a"]), 255)  # power put back
         self.assertEqual(self.fake.store["1647"], b"\x00")         # break-in put back
 
+    def test_r_r_sends_a_proper_roger(self):
+        self.assertEqual(ic705.split_rogers("R R TU 73"), [("text", "R"), ("roger", ""), ("text", "TU 73")])
+        self.assertEqual(ic705.split_rogers("R R R R"), [("text", "R"), ("roger", ""), ("text", "R"), ("roger", "")])
+        self.assertEqual(ic705.split_rogers("CQ R"), [("text", "CQ R")])
+        self.assertEqual(ic705.split_rogers("RR R"), [("text", "RR R")])
+        events = []
+
+        class Key:          # stands in for the RTS line of the radio's second serial port
+            def __init__(self, path):
+                events.append(("open", self_fake.transmitting, civ.unbcd(self_fake.store["140a"])))
+
+            def down(self):
+                events.append(("down", time.monotonic()))
+
+            def up(self):
+                events.append(("up", time.monotonic()))
+
+            def close(self):
+                events.append(("close", 0))
+
+        self_fake, real = self.fake, ic705.KeyLine
+        ic705.KeyLine = Key
+        os.environ["IC705_KEY_PORT"] = self.fake.path
+        try:
+            out, err = self.run_cli("cw", "R R TU", "--tx", "--wpm", "40")
+        finally:
+            ic705.KeyLine = real
+            del os.environ["IC705_KEY_PORT"]
+        self.assertIsNone(err, out)
+        self.assertIn("proper Roger", out)
+        self.assertIn("Back in receive", out)
+        self.assertEqual(self.fake.keyed, ["R", "TU"])                 # the radio's keyer sends the rest
+        self.assertLessEqual(events[0][2], 26)                         # the key line is opened with power already capped
+        downs = [e[1] for e in events if e[0] == "down"]
+        ups = [e[1] for e in events if e[0] == "up"]
+        held = sorted(u - d for d, u in zip(downs, [u for u in ups if u > downs[0]]))
+        self.assertEqual(len(downs), 3)                                # dit, the long dah, dit
+        self.assertAlmostEqual(held[-1], 2.0, delta=0.3)
+        self.assertLess(held[1], 0.1)
+        self.assertEqual(events[-1][0], "close")
+        self.assertEqual(civ.unbcd(self.fake.store["140a"]), 255)      # power put back
+
+    def test_proper_roger_counts_toward_the_time_limit(self):
+        os.environ["IC705_KEY_PORT"] = self.fake.path
+        try:
+            out, err = self.run_cli("cw", " ".join(["R R"] * 12), "--tx", "--wpm", "40")
+        finally:
+            del os.environ["IC705_KEY_PORT"]
+        self.assertIn("the limit is", str(err))
+        self.assertEqual(self.fake.tx_log, [])
+
     def test_tx_limits(self):
         self.assertIn("over the limit", self.run_cli("ptt", "--tx", "--seconds", "1", "--power", "50")[1])
         self.assertIn("limit is", self.run_cli("ptt", "--tx", "--seconds", "600")[1])

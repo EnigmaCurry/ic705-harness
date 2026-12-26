@@ -6,6 +6,7 @@ Run ./ic705.py --help, or see README.md.
 
 import argparse
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -14,7 +15,9 @@ import shutil
 import signal
 import statistics
 import subprocess
+import struct
 import sys
+import termios
 import time
 import tomllib
 from pathlib import Path
@@ -998,10 +1001,10 @@ def cmd_scope(args, cfg):
 
 # -- commands: transmitting --------------------------------------------------
 
-def start_watchdog(radio, seconds, also=b""):
+def start_watchdog(radio, seconds, also=b"", key=None):
     """A child process that puts the radio back in receive if this program dies
     or overruns `seconds`, whatever the reason. `also` is sent after the unkey
-    (the frame that puts the RF power back)."""
+    (the frame that puts the RF power back). `key` is the key line, let go first."""
     rfd, wfd = os.pipe()
     parent = os.getpid()
     pid = os.fork()
@@ -1013,6 +1016,8 @@ def start_watchdog(radio, seconds, also=b""):
             if ready and os.read(rfd, 1) == b"x":
                 os._exit(0)
             unkey = civ.frame([0x17, 0xFF], radio.addr) + civ.frame([0x1C, 0x00, 0x00], radio.addr)
+            if key:
+                key.up()
             for _ in range(3):
                 os.write(radio.port.fd, unkey)
                 time.sleep(0.2)
@@ -1043,8 +1048,9 @@ class Transmit:
     """Everything that must be true around a transmission. Leaving the block,
     for any reason, puts the radio back in receive and checks that it is."""
 
-    def __init__(self, radio, cfg, args, seconds, cw=False):
+    def __init__(self, radio, cfg, args, seconds, cw=False, key_path=None):
         self.radio, self.cw, self.seconds = radio, cw, seconds
+        self.key_path, self.key = key_path, None     # the key line, when something is keyed by hand
         self.limits = cfg["tx"]
         self.args = args
         # A rehearsal does everything around a transmission (checks, power cap,
@@ -1074,13 +1080,19 @@ class Transmit:
         restore = b""
         if self.power != self.old_power:
             restore = civ.frame(bytes([0x14, civ.LEVELS["power"]]) + civ.bcd(self.old_power, 2), r.addr)
-        self.dog = start_watchdog(r, self.seconds + 2, restore)
+        if self.key_path and not self.rehearse:
+            # Opened only now: the first open after the radio is plugged in pulses
+            # the line, which keys the radio, and by now the power is capped.
+            self.key = KeyLine(self.key_path)
+        self.dog = start_watchdog(r, self.seconds + 2, restore, self.key)
         self.old_term = signal.signal(signal.SIGTERM, on_sigterm)
         return self
 
     def __exit__(self, *exc):
         r = self.radio
         back = False
+        if self.key:
+            self.key.close()
         for _ in range(20):
             try:
                 if self.cw:
@@ -1124,7 +1136,88 @@ def morse_seconds(text, wpm):
     return units * 1.2 / wpm
 
 
-def key_text(r, text, wpm, check):
+class KeyLine:
+    """The radio's CW key, as the RTS line of its second serial port (the radio's
+    USB Keying (CW) = USB (B) RTS). Down is key down. Used for what the radio's
+    keyer cannot send: an element held longer than Morse allows."""
+
+    def __init__(self, path):
+        self.port = civ.Port(path)      # opens with the line down, and leaves it so it stays down next time
+        self.bits = struct.pack("I", termios.TIOCM_RTS)
+
+    def down(self):
+        fcntl.ioctl(self.port.fd, termios.TIOCMBIS, self.bits)
+
+    def up(self):
+        try:
+            fcntl.ioctl(self.port.fd, termios.TIOCMBIC, self.bits)
+        except OSError:
+            pass
+
+    def close(self):
+        self.up()
+        self.port.close()
+
+
+def key_port_path(args, cfg):
+    """The serial port whose RTS keys the radio: USB (B), the one after the CI-V port."""
+    path = os.environ.get("IC705_KEY_PORT") or cfg.get("key_port")
+    if not path:
+        civ_port = port_path(args, cfg) or ""
+        path = civ_port[:-len("-if00")] + "-if02" if civ_port.endswith("-if00") else None
+    if not path or not os.path.exists(path):
+        sys.exit("A proper Roger is keyed on the radio's second serial port (USB B), which was not found. "
+                 "Set key_port in ic705.toml.")
+    return path
+
+
+def split_rogers(text):
+    """`R R` is roger, then a proper Roger: di daaaaaaaaaaah dit. Returns the text in
+    parts, [("text", "TU R"), ("roger", ""), ("text", "73")]: the second R of each
+    pair of words that are just R becomes a proper Roger."""
+    parts, words, last_plain_r = [], [], False
+    for word in text.split():
+        if word == "R" and last_plain_r:
+            parts += [("text", " ".join(words)), ("roger", "")]
+            words, last_plain_r = [], False
+        else:
+            words.append(word)
+            last_plain_r = word == "R"
+    if words:
+        parts.append(("text", " ".join(words)))
+    return parts
+
+
+def roger_seconds(wpm, hold):
+    return hold + 11 * 1.2 / wpm        # dit, gap, the long dah, gap, dit, word gap
+
+
+def key_roger(key, wpm, hold, check):
+    """Dit, a dah held for `hold` seconds, dit: keyed by hand on the key line."""
+    dit = 1.2 / wpm
+    try:
+        key.down(); time.sleep(dit); key.up(); time.sleep(dit)
+        key.down()
+        end = time.monotonic() + hold
+        while (left := end - time.monotonic()) > 0:
+            time.sleep(min(0.25, left))
+            check()
+        key.up(); time.sleep(dit)
+        key.down(); time.sleep(dit); key.up()
+    finally:
+        key.up()
+    time.sleep(7 * dit)
+
+
+def key_parts(r, parts, wpm, check, key, hold):
+    for i, (kind, text) in enumerate(parts):
+        if kind == "roger":
+            key_roger(key, wpm, hold, check)
+        else:   # no pause after the keyer's last letter when a proper Roger follows it
+            key_text(r, text, wpm, check, tail=0 if parts[i + 1:i + 2] == [("roger", "")] else 0.5)
+
+
+def key_text(r, text, wpm, check, tail=0.5):
     """Hand the text to the radio's keyer, 30 characters at a time, waiting
     while each part is sent. `check` runs a few times a second."""
     for chunk in (text[i:i + 30] for i in range(0, len(text), 30)):
@@ -1140,7 +1233,7 @@ def key_text(r, text, wpm, check):
         while time.monotonic() < end:
             time.sleep(0.25)
             check()
-    time.sleep(0.5)
+    time.sleep(tail)
 
 
 def cmd_cw(args, cfg):
@@ -1157,8 +1250,15 @@ def cmd_cw(args, cfg):
     if args.wpm:
         r.set_level("key-speed", parse_level("key-speed", f"{args.wpm}wpm"))
     wpm = 6 + 42 * r.level("key-speed") / 255
-    seconds = morse_seconds(text, wpm) * 1.1 + 2
+    parts = split_rogers(text)
+    rogers = sum(kind == "roger" for kind, _ in parts)
+    hold = float(cfg.get("cw", {}).get("roger_seconds", 2.0))
+    key_path = key_port_path(args, cfg) if rogers else None
+    plain = " ".join(t for kind, t in parts if kind == "text")
+    seconds = morse_seconds(plain, wpm) * 1.1 + 2 + rogers * (roger_seconds(wpm, hold) + 1)
+    shown = " ".join(t if kind == "text" else f"[proper Roger, {hold:g} s]" for kind, t in parts)
     old_bk = r.func("break-in")
+    key = None
     try:
         if args.sidetone:
             # With break-in off the keyer sounds its sidetone and sends nothing.
@@ -1171,20 +1271,27 @@ def cmd_cw(args, cfg):
                     r.read([0x17, 0xFF], retries=0)
                     r.ptt(False)
                     sys.exit("The radio went to transmit. Stopped.")
-            print(f"Sidetone only, {wpm:.0f} wpm: {text}")
-            key_text(r, text, wpm, check)
+            print(f"Sidetone only, {wpm:.0f} wpm: {shown}", flush=True)
+            if rogers:
+                key = KeyLine(key_path)
+                if key.port.raised:
+                    time.sleep(0.3)
+            key_parts(r, parts, wpm, check, key, hold)
         else:
-            with Transmit(r, cfg, args, seconds, cw=True) as tx:
+            with Transmit(r, cfg, args, seconds, cw=True, key_path=key_path) as tx:
                 if old_bk == 0:
                     r.set_func("break-in", 1)
-                print(f"{wpm:.0f} wpm: {text}", flush=True)
+                print(f"{wpm:.0f} wpm: {shown}", flush=True)
                 if tx.rehearse:
-                    parts = [text[i:i + 30] for i in range(0, len(text), 30)]
-                    print(f"Would key {len(parts)} part(s), about {morse_seconds(text, wpm):.1f} s.")
+                    chunks = sum(len(range(0, len(t), 30)) for kind, t in parts if kind == "text")
+                    print(f"Would key {chunks} part(s)" + (f" and {rogers} proper Roger(s) on {key_path}" if rogers else "")
+                          + f", about {seconds - 2:.1f} s.")
                     time.sleep(1)
                 else:
-                    key_text(r, text, wpm, lambda: None)
+                    key_parts(r, parts, wpm, lambda: None, tx.key, hold)
     finally:
+        if key:
+            key.close()
         if r.func("break-in") != old_bk:
             r.set_func("break-in", old_bk)
 
@@ -1318,7 +1425,7 @@ def main(argv=None):
     sp.add_argument("--csv")
     sp.add_argument("--dump", action="store_true", help="print the raw scope frames")
 
-    sp = add("cw", cmd_cw, "send Morse with the radio's keyer")
+    sp = add("cw", cmd_cw, "send Morse with the radio's keyer (R R sends roger, then a proper Roger)")
     sp.add_argument("text")
     sp.add_argument("--wpm", type=float)
     sp.add_argument("--sidetone", action="store_true", help="sound it on the radio without transmitting")

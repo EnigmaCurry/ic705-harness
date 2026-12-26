@@ -104,6 +104,24 @@ Then:
 
 `-v` before the command prints every CI-V byte sent and received.
 
+## The proper Roger
+
+In `cw` text, `R R` sends roger and then a proper Roger: dit, a dah held for
+two seconds, dit. The second of two words that are just `R` becomes one, so
+`./ic705.py cw "R R TU 73" --tx` sends R, the proper Roger, then TU 73. The
+Matrix bridge passes text straight to `cw`, so it works from the room too.
+
+The radio's keyer cannot hold an element that long, so the proper Roger is
+keyed by hand on the RTS line of the radio's second serial port (the radio's
+USB Keying (CW) = USB (B) RTS; USB (B) Function can stay OFF). The rest of the
+text still goes through the radio's keyer. It all happens inside the same
+transmit guards, the time limit counts the long dah, and the watchdog lets go
+of the key. `--sidetone` and `--dry-run` work as for any other text.
+
+The length is `roger_seconds` under `[cw]` in `ic705.toml` (default 2.0). The
+keyer memories on the radio itself (M1 to M8) are plain keyer text: `R R`
+there is two ordinary R's.
+
 ## The rig page
 
 ```
@@ -398,6 +416,9 @@ Measured on this IC-705 on 2026-12-26:
   sidetone "TEST DE AI7XP TEST" came out as `TESTDEAI7XPTEST`; a recorded
   contact decoded from the WAV file with `--tone` set to the pitch the
   station was actually at (460 Hz, not 600).
+- The proper Roger by sidetone (`cw "R R TU" --sidetone`, no RF): measured in
+  the USB audio as dit 70 ms, dah 2010 ms, dit 70 ms, with the radio staying
+  in receive. Not yet sent on the air.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
