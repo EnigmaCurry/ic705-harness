@@ -289,6 +289,10 @@ Measured on this IC-705 on 2026-12-26:
 - Presets with memory channels: all 10,004 channels read in 13 seconds. A
   renamed channel was restored, and a channel added after the save was
   cleared by `restore --exact` (a channel is cleared by writing FF to it).
+- `ptt --tx --seconds 2` in CW mode (PTT with no key down, so no carrier):
+  the radio went to transmit for 2 seconds at the 10% power cap and came
+  back to receive; the power-out meter stayed at zero (raw 1), and the power
+  setting was put back to 50% afterwards.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
@@ -297,9 +301,9 @@ Measured on this IC-705 on 2026-12-26:
 
 Not yet confirmed:
 
-- Everything that transmits: `cw --tx`, `ptt --tx`, the power cap as seen on
-  the radio's own meter, the SWR stop, and the watchdog against the real
-  radio. Rehearsals (`--dry-run`) of both ran on the radio: it accepted the
+- Transmitting with RF: `cw --tx`, `ptt --tx` in a mode that sends a
+  carrier, the power cap as seen on the radio's own meter, the SWR stop, and
+  the watchdog against the real radio. Rehearsals (`--dry-run`) of both ran on the radio: it accepted the
   power cap, the unkey commands and the restore, and stayed in receive.
 - Restoring a menu item (1A 05). Writing an item's own value back was
   accepted; no item has yet been changed and restored. Look over the first
