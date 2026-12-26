@@ -17,6 +17,10 @@ README.md for the commands. Python standard library only; keep it that way.
 - `sweep` retunes the radio while it runs. Say so before using it if the user
   may be listening.
 
+- The user runs `ic705-record.service` (systemd user unit: `record --active
+  --while-on`). It is theirs: do not stop or disable it unless asked. After
+  changing `ic705.py`, `systemctl --user restart ic705-record` picks it up.
+
 ## Working on the code
 
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command

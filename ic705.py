@@ -21,6 +21,7 @@ import subprocess
 import struct
 import sys
 import termios
+import threading
 import time
 import tomllib
 import wave
@@ -971,7 +972,8 @@ def record_active(args, cfg):
     """Listen all the time; write a file only while there is a signal."""
     def interrupt(*_):
         raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, interrupt)
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, interrupt)
     os.makedirs(args.path, exist_ok=True)
 
     def log(line):
@@ -1002,18 +1004,62 @@ def record_active(args, cfg):
 
     rec = ActiveRecorder(args.path, name, args.threshold_db, args.pre, args.hang, log=log)
     listen = audio.Listen(cfg, args.listen)
-    audio.need("pw-record")
-    proc = subprocess.Popen(
-        ["pw-record", "--target", audio.node("source", cfg), "--rate", "48000", "--channels", "1",
-         "--format", "s16", "--raw", "-"], stdout=subprocess.PIPE, preexec_fn=audio.die_with_parent)
-    log(f"Listening. A file is written to {args.path} when a signal is {args.threshold_db:g} dB over the noise; "
-        f"it ends after {args.hang:g} s without one.")
+    log(f"A file is written to {args.path} when a signal is {args.threshold_db:g} dB over the noise; "
+        f"it ends after {args.hang:g} s without one."
+        + (" Recording is suspended while the radio is off or unplugged." if args.while_on else ""))
+    proc, said, checked = None, None, 0
+
+    def say(state, line):           # once per change, not once per check
+        nonlocal said
+        if state != said:
+            said = state
+            log(time.strftime("%H:%M:%S  ") + line)
+
+    def suspend():
+        nonlocal proc, rec
+        if proc:
+            proc.terminate()
+            proc.wait()
+            proc.stdout.close()
+            proc = None
+        rec.close()
+        files = rec.files
+        rec = ActiveRecorder(args.path, name, args.threshold_db, args.pre, args.hang, log=log)   # learn the noise afresh
+        rec.files = files
+
     try:
         while True:
+            if args.while_on and time.monotonic() - checked >= POLL_SECONDS:
+                checked = time.monotonic()
+                power = radio_power(args, cfg)
+                if power in ("off", "unplugged"):
+                    suspend()
+                    say(power, f"The radio is {'switched off' if power == 'off' else 'unplugged'}: recording suspended.")
+                elif power == "no access":
+                    say(power, "Cannot ask the radio whether it is on (no permission for its serial port): "
+                               "listening regardless.")
+                if power in ("off", "unplugged"):
+                    time.sleep(POLL_SECONDS)
+                    continue
+            if proc is None:
+                try:
+                    proc = audio_source(cfg)
+                except SystemExit as e:             # the radio's sound card is not there
+                    if not args.while_on:
+                        raise
+                    say("no audio", f"{e}: recording suspended.")
+                    time.sleep(POLL_SECONDS)
+                    continue
+                say("listening", "The radio is on: listening.")
             chunk = proc.stdout.read(BLOCK * 2)
             if len(chunk) < BLOCK * 2:
-                log("The audio stopped.")
-                break
+                if not args.while_on:
+                    log("The audio stopped.")
+                    break
+                suspend()
+                say("no audio", "The audio stopped: recording suspended.")
+                time.sleep(POLL_SECONDS)
+                continue
             rec.feed(chunk, time.time())
             if rec.blocks % 600 == 1 and shutil.disk_usage(args.path).free / 1e9 < args.min_free_gb:
                 log(f"Stopping: less than --min-free-gb {args.min_free_gb:g} free on disk.")
@@ -1021,11 +1067,43 @@ def record_active(args, cfg):
     except KeyboardInterrupt:
         pass
     finally:
-        rec.close()
-        proc.terminate()
-        proc.wait()
+        suspend()
         listen.stop()
         log(f"Stopped; {rec.files} file(s) written.")
+
+
+POLL_SECONDS = 5        # how often --while-on asks the radio whether it is on
+
+
+def audio_source(cfg):
+    """The radio's receive audio as a stream of raw 16-bit mono samples at 48 kHz."""
+    audio.need("pw-record")
+    return subprocess.Popen(
+        ["pw-record", "--target", audio.node("source", cfg), "--rate", "48000", "--channels", "1",
+         "--format", "s16", "--raw", "-"], stdout=subprocess.PIPE, preexec_fn=audio.die_with_parent)
+
+
+def radio_power(args, cfg):
+    """"on"; "off" (plugged in but not answering: switched off); "unplugged"; "no access"
+    (its serial port cannot be opened); or "busy" (another harness command has it, so it is on)."""
+    path = port_path(args, cfg)
+    if not path or not os.path.exists(path):
+        return "unplugged"
+    try:
+        port = civ.Port(path, lock_timeout=2.0)
+    except PermissionError:
+        return "no access"
+    except CivError:
+        return "busy"
+    except OSError:
+        return "unplugged"
+    try:
+        civ.Radio(port, cfg.get("address", civ.RADIO_ADDR)).radio_id()
+        return "on"
+    except CivError:
+        return "off"
+    finally:
+        port.close()
 
 
 def cmd_record(args, cfg):
@@ -1585,6 +1663,8 @@ def main(argv=None):
     sp.add_argument("--threshold-db", type=float, default=6, help="with --active: how far over the noise counts as signal (default 6)")
     sp.add_argument("--hang", type=float, default=90, help="with --active: seconds without signal that end a file (default 90)")
     sp.add_argument("--pre", type=float, default=5, help="with --active: seconds kept from before the signal (default 5)")
+    sp.add_argument("--while-on", action="store_true",
+                    help="with --active: suspend while the radio is switched off or unplugged, and carry on when it is back")
     sp.add_argument("--from", dest="source", metavar="FILE.wav",
                     help="with --active: pick the signals out of an existing recording instead of listening")
     sp = add("stream", cmd_stream, "live receive audio to standard output (raw 16-bit mono), for piping")

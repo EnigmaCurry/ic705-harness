@@ -499,6 +499,71 @@ class ActiveRecording(unittest.TestCase):
         self.assertEqual(files, {})
 
 
+class RecordWhileOn(unittest.TestCase):
+    """record --active --while-on stops listening while the radio is off."""
+
+    def test_suspends_and_resumes_with_the_radio(self):
+        fake = FakeRadio()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        os.environ["IC705_CONFIG"] = os.path.join(tmp.name, "none.toml")
+        os.environ["IC705_PORT"] = fake.path
+        started = []
+
+        def noise(cfg):         # stands in for pw-record: quiet audio at about real time
+            started.append(time.monotonic())
+            code = ("import sys, time\nwhile True:\n    sys.stdout.buffer.write(bytes(9600)); "
+                    "sys.stdout.buffer.flush(); time.sleep(0.02)")
+            return subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)
+
+        real_source, real_poll = ic705.audio_source, ic705.POLL_SECONDS
+        ic705.audio_source, ic705.POLL_SECONDS = noise, 0.3
+        out = io.StringIO()
+        stop = threading.Event()
+
+        def run():
+            real_sleep = time.sleep
+
+            def sleep(s):               # lets the test end the recorder, which otherwise runs for ever
+                if stop.is_set():
+                    raise KeyboardInterrupt
+                real_sleep(s)
+            with contextlib.redirect_stdout(out):
+                try:
+                    ic705.time.sleep = sleep
+                    ic705.main(["record", os.path.join(tmp.name, "rec"), "--active", "--while-on"])
+                finally:
+                    ic705.time.sleep = real_sleep
+
+        def wait_for(text, seconds=10):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                if text in out.getvalue():
+                    return
+                time.sleep(0.05)
+            self.fail(f"never said {text!r}: {out.getvalue()}")
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        try:
+            wait_for("The radio is on: listening.")
+            fake.on = False
+            wait_for("switched off: recording suspended.")
+            self.assertEqual(len(started), 1)
+            fake.on = True
+            end = time.monotonic() + 10
+            while len(started) < 2 and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertEqual(len(started), 2)                    # listening again, by itself
+            self.assertEqual(out.getvalue().count("The radio is on: listening."), 2)
+        finally:
+            fake.on = False
+            stop.set()
+            thread.join(10)
+            ic705.audio_source, ic705.POLL_SECONDS = real_source, real_poll
+        self.assertIn("Stopped; 0 file(s) written.", out.getvalue())
+
+
 class ContinuousRecording(unittest.TestCase):
     def test_files_split_on_the_clock(self):
         at = time.mktime((2026, 12, 26, 13, 4, 30, 0, 0, -1))

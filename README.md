@@ -283,6 +283,25 @@ you send; the silence after the last signal is cut to 3 seconds. Single
 clicks, and the dead silence while the radio transmits, do not start a file.
 It prints a line when each file starts and ends.
 
+With `--while-on` it also asks the radio every five seconds whether it is
+on. When the radio is switched off or unplugged it closes the file in
+progress and stops listening; when the radio is back it starts again by
+itself, learning the noise floor afresh. If it has no permission for the
+serial port it cannot ask, says so once, and listens regardless.
+
+To run that all the time, as a systemd user service:
+
+```
+cp systemd/ic705-record.service ~/.config/systemd/user/     # check the paths in it
+systemctl --user daemon-reload
+systemctl --user enable --now ic705-record
+journalctl --user -u ic705-record -f                         # what it is doing
+loginctl enable-linger "$USER"                               # to run without being logged in
+```
+
+It records into `recordings/` beside the harness. `./ic705.py` commands, the
+rig page and the Matrix bridge all work while it runs.
+
 `record OUTDIR --active --from FILE.wav` does the same to a recording you
 already have: the signals in an hour-long file come out as short files, named
 by the time each one started.
@@ -438,6 +457,9 @@ Measured on this IC-705 on 2026-12-26:
   quiet 144.025: it kept the one contact (170 s, in one file) and four
   sidetone tests, and nothing else. Live `--active` caught a sidetone test
   within a second and named the file for the tuned frequency.
+- `record --active --while-on` as a systemd user service: starts and listens.
+  Suspending and resuming is tested on the pretend radio only; not yet with
+  the real radio's power button.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte
