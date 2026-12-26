@@ -398,8 +398,19 @@ def load_preset(name, cfg):
     return preset
 
 
+def select_memory(r, group, ch):
+    r.ask([0x08])                                    # memory mode
+    r.ask(bytes([0x08, 0xA0]) + civ.bcd(group, 2))   # group
+    r.ask(bytes([0x08]) + civ.bcd(ch, 2))            # channel
+
+
 def cmd_preset_save(args, cfg):
     r = open_radio(args, cfg)
+    if args.memory is not None:
+        # The VFOs only read true in VFO mode; the memory is selected again below.
+        if r.read(memory_addr(args.group, args.memory)) in (None, MEMORY_BLANK):
+            sys.exit(f"Memory channel {args.group:02d}/{args.memory:02d} is empty.")
+        r.ask([0x07])
     started = time.monotonic()
     state = snapshot(r, args.menu_max)
     # A setting that changes by itself (the clock) must never be written back.
@@ -430,6 +441,9 @@ def cmd_preset_save(args, cfg):
         "skip": skip,
         "state": state,
     }
+    if args.memory is not None:
+        preset["memory"] = [args.group, args.memory]
+        select_memory(r, *preset["memory"])
     presets_dir().mkdir(parents=True, exist_ok=True)
     preset_path(args.name).write_text(json.dumps(preset, indent=1) + "\n")
     menu = sum(1 for k in state if civ.is_menu(k))
@@ -437,11 +451,13 @@ def cmd_preset_save(args, cfg):
           f" -> {preset_path(args.name)}")
 
 
-def compare(r, preset):
-    """[(key, value now or None, saved value)] for every saved setting that differs."""
+def compare(r, preset, vfo_mode=True):
+    """[(key, value now or None, saved value)] for every saved setting that differs.
+    With vfo_mode false the radio may be on a memory channel, where the second
+    VFO does not read true, so it is left out."""
     diffs = []
     for key in sorted(preset["state"], key=lambda k: (civ.restore_order(k), k)):
-        if key in preset["skip"]:
+        if key in preset["skip"] or (not vfo_mode and key in ("2501", "2601")):
             continue
         now = r.read(bytes.fromhex(key), timeout=0.5, retries=0)
         now = now.hex() if now is not None else None
@@ -468,7 +484,8 @@ def print_diffs(diffs):
 
 def cmd_preset_diff(args, cfg):
     r = open_radio(args, cfg)
-    diffs = compare(r, load_preset(args.name, cfg))
+    preset = load_preset(args.name, cfg)
+    diffs = compare(r, preset, vfo_mode="memory" not in preset)
     print_diffs(diffs)
     print(f"{len(diffs)} setting(s) differ from preset {args.name}.")
 
@@ -478,14 +495,22 @@ def cmd_preset_restore(args, cfg):
     r = open_radio(args, cfg)
     if r.transmitting():
         sys.exit("The radio is transmitting. Not restoring.")
+    memory = preset.get("memory")
+    if args.dry_run:
+        diffs = compare(r, preset, vfo_mode=not memory)
+        print_diffs(diffs)
+        print(f"{len(diffs)} setting(s) would be written."
+              + (f" Then memory channel {memory[0]:02d}/{memory[1]:02d} would be selected." if memory else ""))
+        return
+    if memory:
+        r.ask([0x07])   # VFO mode while settings are compared and written
     diffs = compare(r, preset)
     if not diffs:
+        if memory:
+            select_memory(r, *memory)
         print(f"Already matches preset {args.name}.")
         return
     print_diffs(diffs)
-    if args.dry_run:
-        print(f"{len(diffs)} setting(s) would be written.")
-        return
     for key, _, saved in diffs:
         write = bytes.fromhex(civ.WRITE_AS.get(key, key) + saved)
         try:
@@ -493,6 +518,9 @@ def cmd_preset_restore(args, cfg):
         except CivError:
             pass  # counted by the check below
     left = compare(r, preset)
+    if memory:
+        select_memory(r, *memory)
+        print(f"Selected memory channel {memory[0]:02d}/{memory[1]:02d}.")
     print(f"Restored {len(diffs) - len(left)} of {len(diffs)} setting(s) from preset {args.name}.")
     if left:
         print("These could not be restored:")
@@ -641,9 +669,7 @@ def cmd_memory(args, cfg):
             sys.exit("memory select CH")
         if r.transmitting():
             sys.exit("The radio is transmitting. Not switching.")
-        r.ask([0x08])                                   # memory mode
-        r.ask(bytes([0x08, 0xA0]) + civ.bcd(args.group, 2))   # group
-        r.ask(bytes([0x08]) + civ.bcd(args.ch, 2))      # channel
+        select_memory(r, args.group, args.ch)
         name, filt, data = r.mode()
         print(f"Memory {args.group:02d}/{args.ch:02d}: {fmt_freq(r.freq())} {name}{'-D' if data else ''} filter {filt}")
     elif args.action == "vfo":
@@ -1005,6 +1031,8 @@ def main(argv=None):
     sp.add_argument("name")
     sp.add_argument("--note")
     sp.add_argument("--menu-max", type=int, default=400, help="highest menu item number to try")
+    sp.add_argument("--memory", type=int, metavar="CH", help="restore ends on this memory channel")
+    sp.add_argument("--group", type=int, default=0, help="memory group for --memory")
     sp = pp.add_parser("diff", help="show what differs from a preset")
     sp.set_defaults(fn=cmd_preset_diff)
     sp.add_argument("name")

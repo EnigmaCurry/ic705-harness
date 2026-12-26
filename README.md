@@ -70,6 +70,7 @@ Then:
 ./ic705.py memory vfo                back to VFO mode
 
 ./ic705.py preset save NAME [--note TEXT]    store the whole radio state
+./ic705.py preset save NAME --memory 5       ... and have restore end on memory channel 5
 ./ic705.py preset diff NAME                  what differs from it now
 ./ic705.py preset restore NAME [--dry-run]   write back everything that differs
 ./ic705.py preset list
@@ -124,9 +125,15 @@ way:
 - Which VFO is A and which is B. The preset holds the *selected* and
   *unselected* VFO. Restored after you swapped them, the same two frequencies
   come back but under the other letters.
-- Whether the radio was in VFO or memory mode. In memory mode the
-  "unselected VFO" reads as the memory's frequency, so save and restore
-  presets in VFO mode (`memory vfo`), then `memory select` afterwards.
+- Whether the radio was in VFO or memory mode: the radio does not report it.
+  Say it yourself with `preset save NAME --memory CH`. Save and restore then
+  switch to VFO mode for their work (in memory mode the second VFO does not
+  read true) and finish by selecting that channel.
+
+The radio shows a memory channel's name only while the scope is closed
+(measured, and in Icom's manual). The scope's on/off state is part of a
+preset, so a preset saved with the scope closed and `--memory` brings the
+name back on screen.
 - Settings that only show on the radio's own screen (display, sounds, Wi-Fi,
   Bluetooth pairing) unless they happen to have a menu item number.
 

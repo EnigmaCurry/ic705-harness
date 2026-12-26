@@ -241,6 +241,22 @@ class Harness(unittest.TestCase):
         self.assertIn("is on", out)
         self.assertIn("already on", self.run_cli("power", "on")[0])
 
+    def test_preset_ends_on_memory_channel(self):
+        self.assertIn("is empty", self.run_cli("preset", "save", "club", "--memory", "5", "--menu-max", "5")[1])
+        self.run_cli("memory", "write", "5", "BKG")
+        out, err = self.run_cli("preset", "save", "club", "--memory", "5", "--menu-max", "5")
+        self.assertIsNone(err, out)
+        self.assertEqual(self.fake.selected, "080005")
+        self.run_cli("memory", "vfo")
+        self.run_cli("set", "af", "90%")
+        out, err = self.run_cli("preset", "restore", "club")
+        self.assertIsNone(err, out)
+        self.assertIn("Restored 1 of 1", out)
+        self.assertEqual(self.fake.selected, "080005")
+        self.run_cli("memory", "vfo")
+        self.assertIn("Already matches", self.run_cli("preset", "restore", "club")[0])
+        self.assertEqual(self.fake.selected, "080005")
+
     def test_scope(self):
         out, err = self.run_cli("scope", "--seconds", "0.5")
         self.assertIsNone(err, out)
