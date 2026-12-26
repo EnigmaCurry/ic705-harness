@@ -13,6 +13,7 @@ import select
 import shutil
 import signal
 import statistics
+import subprocess
 import sys
 import time
 import tomllib
@@ -866,6 +867,40 @@ def cmd_record(args, cfg):
     listen.stop()
 
 
+def cmd_stream(args, cfg):
+    """Live receive audio on standard output, for piping into another program."""
+    if sys.stdout.isatty():
+        sys.exit("stream writes audio to standard output: pipe it into a program or a file.")
+    audio.need("pw-record")
+    if args.wav:        # a WAV header with no known length, which ffmpeg, sox and most decoders take as "until it ends"
+        rate, big = args.rate, 0xFFFFFFFF
+        sys.stdout.buffer.write(b"RIFF" + big.to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little")
+                                + (1).to_bytes(2, "little") + (1).to_bytes(2, "little") + rate.to_bytes(4, "little")
+                                + (rate * 2).to_bytes(4, "little") + (2).to_bytes(2, "little") + (16).to_bytes(2, "little")
+                                + b"data" + big.to_bytes(4, "little"))
+        sys.stdout.buffer.flush()
+    # pw-record keeps running after its reader has gone, so pass the audio along here and stop it ourselves
+    proc = subprocess.Popen(
+        ["pw-record", "--target", audio.node("source", cfg), "--rate", str(args.rate), "--channels", "1",
+         "--format", "s16", "--latency", f"{args.latency_ms}ms", "--raw", "-"],
+        stdout=subprocess.PIPE, preexec_fn=audio.die_with_parent)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    out = sys.stdout.buffer
+    try:
+        while chunk := proc.stdout.read1(65536):
+            out.write(chunk)
+            out.flush()
+    except (BrokenPipeError, KeyboardInterrupt):
+        pass
+    finally:
+        proc.terminate()
+        proc.wait()
+        try:
+            sys.stdout = open(os.devnull, "w")      # nothing more to say to a reader that has gone
+        except OSError:
+            pass
+
+
 def cmd_listen(args, cfg):
     listen = audio.Listen(cfg)
     try:
@@ -1265,6 +1300,10 @@ def main(argv=None):
     sp.add_argument("--minutes", type=int, default=60, help="with --continuous: length of each file (default 60)")
     sp.add_argument("--min-free-gb", type=float, default=5,
                     help="with --continuous: stop when the disk has less than this free (default 5)")
+    sp = add("stream", cmd_stream, "live receive audio to standard output (raw 16-bit mono), for piping")
+    sp.add_argument("--rate", type=int, default=48000, help="samples per second (default 48000)")
+    sp.add_argument("--wav", action="store_true", help="put a WAV header in front, for programs that want one")
+    sp.add_argument("--latency-ms", type=int, default=100, help="how much audio is delivered at a time (default 100)")
     add("listen", cmd_listen, "play receive audio on the default output").add_argument("--seconds", type=float)
     add("analyze", cmd_analyze, "measure a recording").add_argument("path")
 

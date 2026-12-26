@@ -88,6 +88,7 @@ Then:
 
 ./ic705.py record out.wav --seconds 5 [--listen]
 ./ic705.py record recordings --continuous     until Ctrl-C: a new file each hour, on the hour
+./ic705.py stream | some-decoder              live audio on standard output
 ./ic705.py listen                    receive audio on the computer's default output
 ./ic705.py analyze out.wav
 
@@ -212,6 +213,18 @@ stops, so the two overlap by about half a second and nothing is lost between
 them. An hour is about 350 MB. It stops by itself when the disk has less than
 5 GB free (`--min-free-gb`). The frequency in the name is read when the file
 starts; retuning during a file does not rename it.
+
+`stream` writes the live receive audio to standard output until the reader
+goes away or you press Ctrl-C: raw samples, mono, 16-bit signed little-endian,
+48000 a second (`--rate 8000` and so on to have PipeWire resample). `--wav`
+puts a WAV header in front for programs that want one. It can run at the same
+time as `record`, `listen` and other `stream`s; it does not touch the serial
+port. For example:
+
+```
+./ic705.py stream --wav | ffmpeg -i - -f null -          # anything that reads WAV
+./ic705.py stream --rate 8000 | aplay -f S16_LE -r 8000 -c 1
+```
 
 Over USB the radio is a sound card (a PCM2901 codec). `record` writes mono,
 48 kHz, 16-bit and prints the peak and RMS level and `~N Hz`: half the
