@@ -12,9 +12,9 @@ if [ -f "$IC705_MATRIX" ]; then
 else
     echo "No $IC705_MATRIX: the Matrix bridge is not started."
 fi
-trap 'kill -INT "${pids[@]}" 2>/dev/null; wait; exit 0' INT TERM
+trap 'kill -TERM "${pids[@]}" 2>/dev/null; wait; exit 0' INT TERM
 wait -n
 echo "A part of the harness stopped; stopping the rest."
-kill -INT "${pids[@]}" 2>/dev/null
+kill -TERM "${pids[@]}" 2>/dev/null
 wait
 exit 1
