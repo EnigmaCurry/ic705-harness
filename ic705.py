@@ -785,9 +785,10 @@ def cmd_scope(args, cfg):
 
 # -- commands: transmitting --------------------------------------------------
 
-def start_watchdog(radio, seconds):
+def start_watchdog(radio, seconds, also=b""):
     """A child process that puts the radio back in receive if this program dies
-    or overruns `seconds`, whatever the reason."""
+    or overruns `seconds`, whatever the reason. `also` is sent after the unkey
+    (the frame that puts the RF power back)."""
     rfd, wfd = os.pipe()
     parent = os.getpid()
     pid = os.fork()
@@ -802,6 +803,7 @@ def start_watchdog(radio, seconds):
             for _ in range(3):
                 os.write(radio.port.fd, unkey)
                 time.sleep(0.2)
+            os.write(radio.port.fd, also)
             if not ready:
                 os.kill(parent, signal.SIGTERM)
         finally:
@@ -832,11 +834,14 @@ class Transmit:
         self.radio, self.cw, self.seconds = radio, cw, seconds
         self.limits = cfg["tx"]
         self.args = args
+        # A rehearsal does everything around a transmission (checks, power cap,
+        # watchdog, unkey, confirm, restore) on the real radio, and keys nothing.
+        self.rehearse = getattr(args, "dry_run", False)
 
     def __enter__(self):
         r, lim = self.radio, self.limits
-        if not self.args.tx:
-            sys.exit("This transmits. Refusing without --tx.")
+        if not self.args.tx and not self.rehearse:
+            sys.exit("This transmits. Refusing without --tx (or rehearse with --dry-run).")
         if self.seconds > lim["max_seconds"]:
             sys.exit(f"That would transmit for {self.seconds:.0f} s; the limit is "
                      f"{lim['max_seconds']} s (tx.max_seconds in ic705.toml).")
@@ -851,9 +856,12 @@ class Transmit:
         if self.power != self.old_power:
             r.set_level("power", self.power)
         name, _, data = r.mode()
-        print(f"TX on {fmt_freq(r.freq())} {name}{'-D' if data else ''}, power {pct(self.power):.0f}%, "
-              f"up to {self.seconds:.0f} s", flush=True)
-        self.dog = start_watchdog(r, self.seconds + 2)
+        print(f"{'REHEARSAL, nothing is keyed. Would TX' if self.rehearse else 'TX'} on {fmt_freq(r.freq())} "
+              f"{name}{'-D' if data else ''}, power {pct(self.power):.0f}%, up to {self.seconds:.0f} s", flush=True)
+        restore = b""
+        if self.power != self.old_power:
+            restore = civ.frame(bytes([0x14, civ.LEVELS["power"]]) + civ.bcd(self.old_power, 2), r.addr)
+        self.dog = start_watchdog(r, self.seconds + 2, restore)
         self.old_term = signal.signal(signal.SIGTERM, on_sigterm)
         return self
 
@@ -927,8 +935,9 @@ def cmd_cw(args, cfg):
     bad = sorted({ch for ch in text if ch != " " and ch not in MORSE})
     if bad or not text:
         sys.exit(f"Cannot send {''.join(bad)!r}. Letters, digits and / ? . , - = + @ only.")
-    if not args.tx and not args.sidetone:
-        sys.exit("cw needs --tx (on the air) or --sidetone (the radio's speaker only, no RF).")
+    if not args.tx and not args.sidetone and not args.dry_run:
+        sys.exit("cw needs --tx (on the air), --sidetone (the radio's speaker only, no RF), "
+                 "or --dry-run (rehearse a transmission without keying).")
     r = open_radio(args, cfg)
     if r.mode()[0] not in ("CW", "CW-R"):
         sys.exit(f"The radio is in {r.mode()[0]}. Set CW first: ic705.py mode CW")
@@ -952,11 +961,16 @@ def cmd_cw(args, cfg):
             print(f"Sidetone only, {wpm:.0f} wpm: {text}")
             key_text(r, text, wpm, check)
         else:
-            with Transmit(r, cfg, args, seconds, cw=True):
+            with Transmit(r, cfg, args, seconds, cw=True) as tx:
                 if old_bk == 0:
                     r.set_func("break-in", 1)
                 print(f"{wpm:.0f} wpm: {text}", flush=True)
-                key_text(r, text, wpm, lambda: None)
+                if tx.rehearse:
+                    parts = [text[i:i + 30] for i in range(0, len(text), 30)]
+                    print(f"Would key {len(parts)} part(s), about {morse_seconds(text, wpm):.1f} s.")
+                    time.sleep(1)
+                else:
+                    key_text(r, text, wpm, lambda: None)
     finally:
         if r.func("break-in") != old_bk:
             r.set_func("break-in", old_bk)
@@ -974,10 +988,12 @@ def cmd_ptt(args, cfg):
               "unless you changed that. Set it with: ic705.py mode --data", file=sys.stderr)
     worst = {"po": 0, "swr": 0, "alc": 0}
     max_swr = cfg["tx"]["max_swr"]
-    with Transmit(r, cfg, args, seconds):
-        r.ptt(True)
-        player = audio.play(args.play, cfg) if args.play else None
-        end = time.monotonic() + seconds
+    with Transmit(r, cfg, args, seconds) as tx:
+        player = None
+        if not tx.rehearse:
+            r.ptt(True)
+            player = audio.play(args.play, cfg) if args.play else None
+        end = time.monotonic() + (min(seconds, 2) if tx.rehearse else seconds)
         while time.monotonic() < end:
             time.sleep(0.2)
             for name in worst:
@@ -1084,6 +1100,8 @@ def main(argv=None):
     sp.add_argument("--play", metavar="FILE.wav")
     for sp in (sub.choices["cw"], sub.choices["ptt"]):
         sp.add_argument("--tx", action="store_true", help="really transmit")
+        sp.add_argument("--dry-run", action="store_true",
+                        help="rehearse on the real radio: every step except keying it")
         sp.add_argument("--power", type=float, metavar="PERCENT", help="RF power for this transmission")
 
     args = p.parse_args(argv)

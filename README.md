@@ -85,6 +85,8 @@ Then:
 ./ic705.py cw "CQ TEST" --sidetone   Morse on the radio's speaker only, no RF
 ./ic705.py cw "CQ TEST" --tx [--wpm 20] [--power 5]
 ./ic705.py ptt --tx --seconds 3 [--play tone.wav] [--power 5]
+./ic705.py cw "CQ TEST" --dry-run    rehearse: every step on the real radio except keying it
+./ic705.py ptt --dry-run --seconds 3
 ```
 
 `-v` before the command prints every CI-V byte sent and received.
@@ -186,6 +188,10 @@ Nothing transmits unless the command line has `--tx`. With it:
 - A second process watches the first. If the harness is killed outright or
   overruns its time, the watcher unkeys the radio.
 - `raw` refuses the CI-V commands that transmit.
+- `--dry-run` instead of `--tx` rehearses the transmission on the real radio:
+  the limits are checked, the power is capped, the watchdog starts, "stop
+  keying" and "PTT off" are sent, receive is confirmed and the power is put
+  back. The one thing left out is keying the radio.
 
 The limits live in `ic705.toml`, next to `ic705.py`:
 
@@ -260,7 +266,9 @@ Measured on this IC-705 on 2026-12-26:
 Not yet confirmed:
 
 - Everything that transmits: `cw --tx`, `ptt --tx`, the power cap as seen on
-  the radio's own meter, and the watchdog against the real radio.
+  the radio's own meter, the SWR stop, and the watchdog against the real
+  radio. Rehearsals (`--dry-run`) of both ran on the radio: it accepted the
+  power cap, the unkey commands and the restore, and stayed in receive.
 - Restoring a menu item (1A 05). Writing an item's own value back was
   accepted; no item has yet been changed and restored. Look over the first
   `restore --dry-run` that lists menu items before letting it write.

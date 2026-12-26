@@ -7,8 +7,12 @@ import contextlib
 import io
 import json
 import os
+import signal
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
 
 import civ
@@ -306,6 +310,46 @@ class Harness(unittest.TestCase):
         self.assertEqual(self.fake.tx_log[0][:2], ("ptt", 1))
         self.assertEqual(self.fake.tx_log[0][2], 12)          # 5% of 255
         self.assertFalse(self.fake.transmitting)
+
+    def test_rehearsal_keys_nothing(self):
+        for argv in (["cw", "TEST", "--dry-run"], ["ptt", "--dry-run", "--seconds", "1"]):
+            out, err = self.run_cli(*argv)
+            self.assertIsNone(err, out)
+            self.assertIn("REHEARSAL", out)
+            self.assertIn("Back in receive", out)
+        # only "PTT off" was ever sent, and at the capped power; then power went back
+        self.assertEqual({e[:2] for e in self.fake.tx_log}, {("ptt", 0)})
+        self.assertTrue(all(e[2] <= 26 for e in self.fake.tx_log))
+        self.assertEqual(self.fake.keyed, [])
+        self.assertEqual(civ.unbcd(self.fake.store["140a"]), 255)
+
+    def test_ptt_stops_on_high_swr(self):
+        self.fake.store["1512"] = civ.bcd(200, 2)     # about 5:1
+        started = time.monotonic()
+        out, err = self.run_cli("ptt", "--tx", "--seconds", "10")
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertIn("Back in receive", out)
+        self.assertFalse(self.fake.transmitting)
+
+    def test_cw_long_text_goes_in_parts_of_30(self):
+        out, err = self.run_cli("cw", "E" * 31, "--tx", "--wpm", "48")
+        self.assertIsNone(err, out)
+        self.assertEqual(self.fake.keyed, ["E" * 30, "E"])
+        self.assertFalse(self.fake.transmitting)
+
+    def test_killed_harness_leaves_radio_in_receive(self):
+        env = dict(os.environ, IC705_PORT=self.fake.path)
+        p = subprocess.Popen([sys.executable, ic705.__file__, "ptt", "--tx", "--seconds", "20"], env=env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.monotonic() + 5
+        while not self.fake.transmitting and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertTrue(self.fake.transmitting)
+        p.send_signal(signal.SIGKILL)
+        p.wait()
+        time.sleep(1.5)
+        self.assertFalse(self.fake.transmitting)                      # the watchdog unkeyed it
+        self.assertEqual(civ.unbcd(self.fake.store["140a"]), 255)     # and put the power back
 
     def test_ptt_refuses_when_already_transmitting(self):
         self.fake.transmitting = True
