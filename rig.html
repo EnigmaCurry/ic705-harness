@@ -57,7 +57,7 @@
     .rack .panel:not(.top), .divider { position: absolute; grid-area: all; }      /* where in it, layOut says */
     body .rack .deck { display: flex; }        /* whatever tab was chosen */
     .rack .panel.closed { display: none; }
-    .rack .main, .rack .meter { container: small / size; }       /* made small with the dividers: see below */
+    .rack .main, .rack .meter, .rack .scope { container: small / size; }       /* made small with the dividers: see below */
     .badge.off { display: revert !important; }
     .full { display: revert !important; }
     .stat.full { display: flex !important; }
@@ -191,6 +191,7 @@
   @container small (max-width: 28rem) or (max-height: 11rem) {
     .rack .main .badge.off, .main .memname small { display: none !important; } .main .flags { flex-wrap: nowrap; }
   }
+  @container small (max-width: 20rem) { .scope .head .label { display: none; } }        /* its button says SCOPE too */
   @container small (max-height: 9.5rem) { .meter .bars { display: none; } }
 
   /* controls */
@@ -308,10 +309,14 @@
   .knob .ptr { transition: transform .25s; transform-origin: 30px 30px; }
   .knob .label { letter-spacing: .06em; }
   .knob .v { font-size: .85rem; color: var(--ink); white-space: nowrap; }
+  @container (max-width: 17rem) and (min-aspect-ratio: 1/1) {      /* five narrow columns */
+    .knob { align-items: center; } .knob .label { font-size: .7rem; letter-spacing: 0; } .knob .v { font-size: .8rem; } .knob .v span { display: none; }
+  }
   .lampgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @container (min-width: 23rem) { .lampgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container (min-width: 46rem) and (max-height: 8rem) { .lampgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   .lampgrid .lamp { font-size: .85rem; letter-spacing: .04em; color: var(--dim); white-space: nowrap; line-height: 1.1; }
+  @container (max-width: 14rem) { .lampgrid .lamp { font-size: .8rem; letter-spacing: 0; } }
   .lampgrid .lamp.lit { color: var(--ink); }
   .lampgrid .lamp em { font-style: normal; color: var(--amber); }
 
@@ -620,7 +625,7 @@ function knob(id, raw) {
   $("ka-" + id).setAttribute("d", raw > 0 ? `M ${x0} ${y0} A 26 26 0 ${deg + 135 > 180 ? 1 : 0} 1 ${x1} ${y1}` : "");
   const el = $("kv-" + id).parentNode; if (el.classList.contains("ctl")) { el.setAttribute("aria-valuenow", raw); }
   $("kp-" + id).style.transform = `rotate(${deg}deg)`;
-  $("kv-" + id).textContent = id === "key-speed" ? Math.round(6 + 42 * raw / 255) + " wpm" : id === "cw-pitch" ? Math.round(300 + 600 * raw / 255) + " Hz" : Math.round(raw * 100 / 255) + "%";
+  $("kv-" + id).innerHTML = id === "key-speed" ? Math.round(6 + 42 * raw / 255) + "<span> wpm</span>" : id === "cw-pitch" ? Math.round(300 + 600 * raw / 255) + "<span> Hz</span>" : Math.round(raw * 100 / 255) + "%";
 }
 document.querySelectorAll(".knob.ctl").forEach(el => {
   const id = el.dataset.id, now = () => shown("level:" + id, (last.levels || {})[id]);
@@ -751,8 +756,8 @@ const LAYOUTS = [       // [name, the condition as in the style sheet, the usual
     [2.2, across([3.2, down([1, "main"], [1, "meter"])], [5.2, "scope"], [3, down([1, "copy"], [1, "keyer"])])],
     [.8, across([5.8, "knobs"], [2.6, "lamps"], [3, "presets"])])],
   ["wide", "(min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1)", across(
-    [8.2, down([1.25, across([5, "main"], [3.2, "meter"])], [1.1, "scope"], [.95, across([5, "knobs"], [3.2, "lamps"])])],
-    [4, down([1.1, "copy"], [1.25, "keyer"], [.8, "presets"])])],
+    [6.5, down([6.1, "main"], [5.3, across([1, "scope"], [1, "meter"])], [4.6, across([1, "knobs"], [1, "lamps"])])],
+    [14.2, down([6.1, "copy"], [5.3, "keyer"], [4.6, "presets"])])],
   ["tall", "(min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1)", down(
     [1.1, across([7, "main"], [5, "meter"])], [1.2, "scope"], [1.1, "copy"], [1, across([7, "knobs"], [5, "lamps"])], [1.4, across([7, "presets"], [5, "keyer"])])],
 ].map(([name, when, plan]) => ({name, when: matchMedia(when), plan}));
