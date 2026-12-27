@@ -1,6 +1,6 @@
 ---
 name: ic705
-description: Operate the Icom IC-705 radio connected to this machine with ./ic705.py - read frequency, mode, meters and settings, change them, save and restore presets, record and measure receive audio, look for signals, rehearse or send CW. Use when the user asks what the radio is doing or hearing, to tune or configure it, to find or record signals, or to transmit.
+description: Operate the Icom IC-705 radio connected to this machine with ./ic705.py - read frequency, mode, meters and settings, change them, save and restore presets, record and measure receive audio, look for signals, look up past contacts, rehearse or send CW. Use when the user asks what the radio is doing or hearing, to tune or configure it, to find or record signals, or to transmit.
 ---
 
 # Operating the IC-705
@@ -85,6 +85,7 @@ is the radio's 0-255. In `status`, the plain `af`, `rf`, `sql`, `power` and
 | watch the signal | `meter s --watch 10 --json` |
 | hear what is on frequency | `record FILE.wav --seconds 10 --json` gives levels and pitch |
 | decode CW from that | `code-smore receive --file FILE.wav`, if installed |
+| look up past contacts (QSOs) | `qso list --json`, then `qso show ID --json` (transcript, summary, `audio_path`) |
 
 An empty `peaks` means nothing stood out over the noise. `median` is the noise floor.
 
@@ -125,6 +126,6 @@ in the background and stop only what you started (in the container, see above
 for how). Only one command talks to
 the radio at a time; the others wait briefly, so do not run several in parallel.
 
-`ic705.service` (recorder, CW decoder, rig page, Matrix bridge; the container `ic705`) is the user's. Leave it running;
+`ic705.service` (recorder, CW decoder, archive of contacts, rig page, Matrix bridge; the container `ic705`) is the user's. Leave it running;
 commands work beside it. Never print `ic705.toml`: it can hold tokens. `recordings/copy.jsonl` is what
 the decoder copied (the last line with an `id` is the one that counts).

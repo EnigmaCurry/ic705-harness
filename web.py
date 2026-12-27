@@ -30,10 +30,12 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import agent
 import civ
 import copylog
 import english
 import ic705
+import qso
 from civ import CivError
 
 HERE = Path(__file__).resolve().parent
@@ -558,11 +560,57 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_audio(self, path):
+        """A WAV file, or the part of it the browser asks for: it needs that to move about in it."""
+        try:
+            f = open(path, "rb")
+        except (OSError, TypeError):
+            return self.send(404, {"error": "there is no audio"})
+        with f:
+            size = os.fstat(f.fileno()).st_size
+            first, last, code = 0, size - 1, 200
+            asked = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
+            if asked and any(asked.groups()):
+                a, b = asked.groups()
+                first, last = (int(a), min(int(b or last), last)) if a else (max(0, size - int(b)), last)
+                code = 206
+                if first > last:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+            self.send_response(code)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(last - first + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+            self.end_headers()
+            f.seek(first)
+            left = last - first + 1
+            try:
+                while left > 0 and (data := f.read(min(left, 65536))):
+                    self.wfile.write(data)
+                    left -= len(data)
+            except OSError:
+                pass                    # the browser has heard enough
+
     def do_GET(self):
         if not self.local():
             return self.send(403, {"error": "local use only"})
         if self.path.split("?")[0] == "/":
             return self.send(200, (HERE / "rig.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path.split("?")[0] == "/qso":
+            return self.send(200, (HERE / "qso.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/api/qso":
+            return self.send(200, {"model": bool(qso.model_of(self.rig.cfg)),
+                                   "contacts": [qso.shown(q, messages=False) for q in qso.everything()]})
+        if m := re.fullmatch(rf"/api/qso/({qso.ID})(/audio\.wav)?", self.path):
+            if m.group(2):
+                return self.send_audio(qso.audio_path(m.group(1)))
+            q = qso.load(m.group(1))
+            return self.send(200, qso.shown(q)) if q else self.send(404, {"error": "no such contact"})
         if self.path in APP_FILES:
             return self.send(200, (HERE / "pwa" / self.path[1:]).read_bytes(), APP_FILES[self.path])
         if self.path == "/api/info":
@@ -626,6 +674,29 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(text, str) or len(text) > 100_000:
                 return self.send(400, {"error": "not a text, or too long"})
             return self.send(*write_notes(text, version))
+        if m := re.fullmatch(rf"/api/qso/({qso.ID})/(edit|describe|delete)", self.path):
+            this, what = m.groups()
+            if not qso.load(this):
+                return self.send(404, {"error": "no such contact"})
+            try:
+                if what == "delete":
+                    qso.delete(this)
+                    return self.send(200, {"ok": True})
+                if what == "describe":
+                    model = qso.model_of(self.rig.cfg)
+                    if not model:
+                        return self.send(403, {"error": "no model is set up ([matrix.agent] in ic705.toml)"})
+                    q = qso.describe(this, model)
+                else:
+                    if not isinstance(body, dict) or not body or not all(
+                            k in qso.FIELDS and isinstance(v, str) and len(v) <= qso.FIELDS[k] for k, v in body.items()):
+                        return self.send(400, {"error": "not something it can have, or too long"})
+                    q = qso.edit(this, body)
+            except agent.AgentError as e:
+                return self.send(502, {"error": str(e)})
+            except OSError as e:
+                return self.send(500, {"error": f"could not write it: {e.strerror}"})
+            return self.send(200, qso.shown(q)) if q else self.send(404, {"error": "no such contact"})
         if self.path == "/api/set":
             kind, name, value = (body.get(k) if isinstance(body, dict) else None for k in ("kind", "name", "value"))
             allowed = None

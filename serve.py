@@ -3,6 +3,7 @@
 
   recorder   ic705.py record --active --while-on    [record] enabled   (on unless switched off)
   decoder    decoder.py: copies CW                  [decoder] enabled  (on unless switched off)
+  archive    qso.py: keeps each contact          [qso] enabled      (on unless switched off)
   web        web.py: the rig page                   [web] enabled      (on unless switched off)
   matrix     matrix.py: the Matrix bridge           [matrix] enabled   (on if [matrix] is filled in)
 
@@ -30,6 +31,8 @@ def parts(cfg):
         commands["recorder"] = ["ic705.py", "record", str(copylog.folder()), "--active", "--while-on"]
     if on("decoder"):
         commands["decoder"] = ["decoder.py"]
+    if on("qso"):
+        commands["archive"] = ["qso.py"]
     if on("web"):
         commands["web"] = ["web.py"]
     if on("matrix", bool(cfg.get("matrix", {}).get("access_token"))):

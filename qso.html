@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IC-705 contacts</title>
+<meta name="theme-color" content="#07090b">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #07090b; --panel: #14181c; --panel-hi: #1c2227; --edge: #2a3138; --ink: #c9d3da; --dim: #8593a0;
+    --amber: #ffb43a; --red: #ff6a60; --cyan: #5fd7ff; --glass: #05090a;
+    --mono: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { color-scheme: dark; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--mono); height: 100dvh; display: grid;
+    grid-template: "top top" auto "list one" minmax(0, 1fr) / minmax(16rem, 24rem) minmax(0, 1fr); }
+  header { grid-area: top; display: flex; align-items: center; gap: 1rem; padding: .7rem 1rem; border-bottom: 1px solid var(--edge); }
+  h1 { font-size: 1rem; margin: 0; letter-spacing: .08em; }
+  a { color: var(--cyan); }
+  button, .button { font: inherit; font-size: .85rem; color: var(--ink); background: var(--panel-hi); border: 1px solid var(--edge);
+    border-radius: .3rem; padding: .4rem .8rem; cursor: pointer; text-decoration: none; }
+  button:hover, .button:hover { border-color: #56636e; } button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+  input, textarea { font: inherit; color: var(--ink); background: var(--glass); border: 1px solid var(--edge); border-radius: .3rem; padding: .4rem .6rem; width: 100%; }
+  #list { grid-area: list; overflow-y: auto; border-right: 1px solid var(--edge); padding: .8rem; }
+  #rows a { display: block; color: inherit; text-decoration: none; padding: .7rem .6rem; border-bottom: 1px solid var(--edge); }
+  #rows a:hover { background: var(--panel); } #rows a[aria-current] { background: var(--panel-hi); box-shadow: inset 3px 0 var(--amber); }
+  #rows b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  small, .dim { color: var(--dim); font-size: .85rem; }
+  .call { color: var(--amber); }
+  main { grid-area: one; overflow-y: auto; padding: 1.2rem 1.5rem 3rem; }
+  main > * { max-width: 60rem; }
+  h2 { font-size: 1.35rem; line-height: 1.3; margin: 0 0 .3rem; overflow-wrap: anywhere; }
+  #summary { font-family: system-ui, sans-serif; font-size: 1.05rem; line-height: 1.55; max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .8rem 1.5rem; margin: 1.2rem 0; }
+  dt { color: var(--dim); font-size: .85rem; } dd { margin: 0; overflow-wrap: anywhere; }
+  .player { position: sticky; top: -1.2rem; background: var(--bg); padding: .7rem 0; z-index: 1; } audio { width: 100%; display: block; }
+  #lines { list-style: none; margin: .5rem 0 0; padding: 0; }
+  #lines li { display: grid; grid-template-columns: 5.2rem 2.4rem minmax(0, 1fr); gap: .6rem; align-items: baseline; padding: .45rem .5rem; border-radius: .3rem; }
+  #lines li.now { background: var(--panel-hi); }
+  #lines button { all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: .25em; } #lines button:focus-visible { outline: 2px solid var(--cyan); }
+  #lines .tx { color: var(--red); } #lines .rx { color: var(--cyan); }
+  #lines p { margin: 0; overflow-wrap: anywhere; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.2rem 0; }
+  #edit { display: grid; gap: .8rem; margin: 1rem 0; max-width: 44rem; } #edit label { display: grid; gap: .2rem; }
+  #said { color: var(--red); margin: .6rem 0; } #said:empty { display: none; }
+  #back { display: none; }
+  @media (max-width: 760px) {
+    body { grid-template: "top" auto "all" minmax(0, 1fr) / minmax(0, 1fr); }
+    #list, main { grid-area: all; border: 0; } main { padding: 1rem 1rem 3rem; } .player { top: -1rem; }
+    body.one #list, body:not(.one) main { display: none; } body.one #back { display: inline-block; }
+    #lines li { grid-template-columns: 5.2rem minmax(0, 1fr); } #lines p { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<header><a class="button" href="/">← RIG</a><a class="button" id="back" href="#">ALL</a><h1>CONTACTS</h1></header>
+<nav id="list" aria-label="contacts">
+  <input id="find" type="search" placeholder="Find a call, name, place, word" aria-label="find a contact">
+  <div id="rows"></div>
+  <p class="dim" id="none" hidden></p>
+</nav>
+<main>
+  <p class="dim" id="pick">Choose a contact.</p>
+  <article id="one" hidden>
+    <h2 id="title"></h2>
+    <div class="dim" id="when"></div>
+    <div id="view"><p id="summary"></p><p class="dim" id="author"></p><dl id="facts"></dl></div>
+    <form id="edit" hidden></form>
+    <div class="actions" id="actions"><button id="change">Edit</button><button id="again">Write again</button><button id="gone">Delete</button></div>
+    <div id="said" role="status"></div>
+    <div class="player" id="player"><audio id="audio" controls preload="metadata"></audio></div>
+    <p class="dim" id="noaudio">No audio was recorded.</p>
+    <ol id="lines"></ol>
+  </article>
+</main>
+<script>
+"use strict";
+// What came off the air, and what the model made of it, is text from anybody: it goes in as text, never as HTML.
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const FIELDS = { title: ["Title", 100], call: ["Call sign", 20], name: ["Name", 40], qth: ["QTH", 80], rst_sent: ["RST sent", 10], rst_received: ["RST received", 10],
+                 rig: ["Rig", 200], summary: ["Summary", 2000] };
+let all = [], model = false, one = null, sure = 0;
+const date = (t, o) => new Date(t * 1000).toLocaleString([], o);
+const minutes = q => { const s = Math.round(q.end - q.start); return s < 90 ? `${s}\u00a0s` : `${Math.round(s / 60)}\u00a0min`; };
+const utc = t => new Date(t * 1000).toISOString();
+
+async function ask(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "X-Rig": "1" }, body: JSON.stringify(body) });
+  const said = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(said.error || `the server said ${r.status}`);
+  return said;
+}
+
+function drawList() {
+  const want = $("find").value.trim().toLowerCase().split(/\s+/);
+  const found = all.filter(q => { const text = [q.title, q.summary, q.call, q.name, q.qth, q.rig, q.freq, q.id].join(" ").toLowerCase(); return want.every(w => text.includes(w)); });
+  $("rows").replaceChildren(...found.map(q => {
+    const a = el("a"); a.href = "#" + q.id;
+    if (one && one.id === q.id) a.setAttribute("aria-current", "true");
+    const line = el("small", `${date(q.start, { dateStyle: "medium", timeStyle: "short" })} · ${q.freq || "?"} MHz · ${minutes(q)} `);
+    a.append(el("b", q.title), line);
+    if (q.call) line.append(el("span", q.call, "call"));
+    return a;
+  }));
+  $("none").hidden = found.length > 0;
+  $("none").textContent = all.length ? "None match." : "None yet. A contact is kept here a few minutes after it ends.";
+}
+
+async function loadList() {
+  try { const got = await ask("/api/qso"); all = got.contacts; model = got.model; $("again").hidden = !model; drawList(); }
+  catch (e) { $("none").hidden = false; $("none").textContent = "The contacts could not be read: " + e.message; return; }
+  const fresh = one && all.find(q => q.id === one.id);         // the model may have written its part meanwhile
+  if (fresh && $("edit").hidden && (fresh.title !== one.title || fresh.summary !== one.summary || fresh.trouble !== one.trouble)) { Object.assign(one, fresh); drawAbout(); }
+}
+
+function drawAbout() {
+  $("title").textContent = one.title;
+  $("when").textContent = `${date(one.start, { dateStyle: "full", timeStyle: "short" })} (${utc(one.start).slice(11, 16)} to ${utc(one.end).slice(11, 16)} UTC) · ${minutes(one)}`;
+  $("summary").textContent = one.summary; $("summary").hidden = !one.summary;
+  $("author").textContent = one.described ? "Written by a language model from the transcript: it can be wrong." + (one.edited.length ? " Edited by you." : "")
+    : one.trouble ? "Not described yet: " + one.trouble : model ? "Not described yet." : "No model is set up to describe it.";
+  const facts = [["Call sign", one.call], ["Name", one.name], ["QTH", one.qth], ["RST sent", one.rst_sent], ["RST received", one.rst_received], ["Rig", one.rig],
+                 ["Frequency", one.freq && one.freq + " MHz " + one.mode], ["Overs", `${one.overs.sent} sent, ${one.overs.received} received`]];
+  $("facts").replaceChildren(...facts.filter(f => f[1]).map(([k, v]) => { const d = el("div"); d.append(el("dt", k), el("dd", v)); return d; }));
+}
+
+function play(at) { const a = $("audio"); a.currentTime = at; a.play().catch(() => {}); }
+
+function drawLines() {
+  $("lines").replaceChildren(...one.messages.map(m => {
+    const li = el("li"), time = new Date(m.id).toLocaleTimeString([], { hour12: false });
+    if (one.audio && m.at != null) { const b = el("button", time); b.title = "play from here"; b.onclick = () => play(m.at); li.append(b); }
+    else li.append(el("span", time, "dim"));
+    const p = el("p", m.sent || m.text);
+    if (m.wrong) p.append(el("br"), el("small", m.text ? "decoded: " + m.text : "nothing was decoded"));
+    li.append(el("span", m.kind.toUpperCase(), m.kind), p);
+    return li;
+  }));
+}
+$("audio").ontimeupdate = () => {
+  const t = $("audio").currentTime; let now = -1;
+  if (one && t > 0) one.messages.forEach((m, i) => { if (m.at != null && m.at <= t + .2) now = i; });
+  [...$("lines").children].forEach((li, i) => li.classList.toggle("now", i === now));
+};
+
+async function open() {
+  const id = location.hash.slice(1);
+  document.body.classList.toggle("one", !!id);
+  $("audio").pause(); $("said").textContent = ""; editing(false); unsure();
+  if (!id) { one = null; $("one").hidden = true; $("pick").hidden = false; $("pick").textContent = "Choose a contact."; drawList(); return; }
+  try { const got = await ask("/api/qso/" + encodeURIComponent(id)); if (location.hash.slice(1) !== id) return; one = got; }
+  catch (e) { one = null; $("one").hidden = true; $("pick").hidden = false; $("pick").textContent = "It could not be opened: " + e.message; drawList(); return; }
+  $("pick").hidden = true; $("one").hidden = false;
+  drawAbout(); drawLines(); drawList();
+  $("player").hidden = !one.audio; $("noaudio").hidden = !!one.audio;
+  if (one.audio) $("audio").src = `/api/qso/${one.id}/audio.wav`; else $("audio").removeAttribute("src");
+  document.querySelector("main").scrollTop = 0;
+}
+
+function editing(on) {
+  $("edit").hidden = !on; $("view").hidden = on; $("actions").hidden = on;
+  if (!on) return;
+  $("edit").replaceChildren(...Object.entries(FIELDS).map(([k, [label, most]]) => {
+    const l = el("label"), box = el(k === "summary" ? "textarea" : "input");
+    box.name = k; box.maxLength = most; box.value = one[k]; if (k === "summary") box.rows = 6;
+    l.append(el("span", label, "dim"), box); return l;
+  }));
+  const row = el("div", null, "actions"), save = el("button", "Save"), no = el("button", "Cancel");
+  no.type = "button"; no.onclick = () => editing(false); row.append(save, no); $("edit").append(row);
+}
+const unsure = () => { clearTimeout(sure); sure = 0; $("gone").textContent = "Delete"; };
+async function change(what, body) {
+  const id = one.id; $("said").textContent = "";
+  try {
+    const got = await ask(`/api/qso/${id}/${what}`, body);
+    if (what === "delete") location.hash = "";
+    else if (one && one.id === id) { one = got; editing(false); drawAbout(); }
+  } catch (e) { if (one && one.id === id) $("said").textContent = "That did not work: " + e.message; }
+  loadList();
+}
+$("change").onclick = () => editing(true);
+$("edit").onsubmit = e => {             // only what was changed: the rest stays the model's
+  e.preventDefault();
+  const changed = Object.fromEntries([...new FormData($("edit"))].filter(([k, v]) => v.trim() !== one[k]));
+  if (Object.keys(changed).length) change("edit", changed); else editing(false);
+};
+$("again").onclick = async () => { $("again").disabled = true; $("again").textContent = "Writing…"; await change("describe", {}); $("again").disabled = false; $("again").textContent = "Write again"; };
+$("gone").onclick = () => { if (sure) { unsure(); change("delete", {}); } else { $("gone").textContent = "Really delete?"; sure = setTimeout(unsure, 4000); } };
+$("find").oninput = drawList;
+window.onhashchange = open;
+loadList().then(open);
+setInterval(() => { if (!document.hidden) loadList(); }, 20000);
+</script>
+</body>
+</html>

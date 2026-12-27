@@ -135,6 +135,10 @@ rig page (`[web]`) and the Matrix bridge (`[matrix]`). See
 ./ic705.py listen                    receive audio on the computer's default output
 ./ic705.py analyze out.wav
 
+./ic705.py qso                       the archive of contacts: when, who, where, title
+./ic705.py qso show ID               one of them, with its transcript and where its audio is
+./ic705.py qso describe ID           have the model write its title, summary and details again
+
 ./ic705.py sweep 7.000M 7.060M --step 500 [--csv f.csv]   S-meter by frequency
 ./ic705.py scope [--seconds 2] [--csv f.csv]               the radio's spectrum scope
 
@@ -415,6 +419,39 @@ copied when it is tuned to sound at the one pitch it listens at (`--tone`).
 
 The log keeps the last 200 messages or more.
 
+## The archive of contacts
+
+`qso.py` finds the contacts (QSOs) in what the decoder copied, and keeps each
+with its transcript, its audio, and a title, a summary and details: the other
+station's call sign, name, place and rig, and the reports. They are at `/qso` on
+the rig page (QSOS in the CW DECODER panel): find one by any word in it, play the
+recording, and tap a time in the transcript to hear it from there. `./ic705.py qso`
+lists them too.
+
+- **A contact is a sustained back and forth**: we sent and somebody else was
+  copied, each at least twice (`min_overs`), over at least 30 seconds (`min_seconds`), on one frequency. A pause of more
+  than 5 minutes (`gap_seconds`) ends it, and so does a CQ or a change of
+  frequency. Sidetone does not count, nor do the stray E's and T's
+  that noise makes, nor contacts between others. It appears some 5 minutes
+  after the last over, sooner if a CQ follows. The settings are in `[qso]`.
+- **Only CW.** What is said on SSB or FM is recorded, but nothing here
+  copies speech, so those contacts are not found.
+- **The audio** is cut from the recorder's files, at 8 kHz (about 1 MB a minute), so
+  those can be deleted once a contact is in the archive. Long silences that the
+  recorder left out are left out. If it was not running there is only the transcript. Our own side is
+  in it if the sidetone is in the radio's audio (menu 0112).
+- **The model writes the title, summary and details**, the same one as for
+  [the assistant](#the-assistant); the transcript is sent to its API (`describe = false` for not). It gets no
+  tools, and it can be wrong. A call sign that is not in the transcript is not
+  believed. If there is no answer it is asked again, after 10 minutes at first. Without a
+  model there is still the call sign, if it was copied after a DE.
+- **EDIT** corrects any of it, and what you wrote stays when WRITE AGAIN asks the
+  model anew. **DELETE** moves the contact to `recordings/qso/deleted/`: it is not found
+  again, and to have it back move its folder up one.
+
+Each contact is a folder, `recordings/qso/ID/`, with `qso.json` and
+`audio.wav`. The copy log is trimmed in time; these are not.
+
 ## The Matrix bridge
 
 Fill in `[matrix]` in `ic705.toml` and set `enabled = true` there. `serve.py`
@@ -668,6 +705,9 @@ on. When the radio is switched off or unplugged it closes the file in
 progress and stops listening; when the radio is back it starts again by
 itself, learning the noise floor afresh. If it has no permission for the
 serial port it cannot ask, says so once, and listens regardless.
+
+The audio is taken in while the radio is asked anything, so none is lost while
+`cw` holds the radio. (Recordings from before December 27, 2026, 17:00 have gaps in our own sending.)
 
 `serve.py` runs that all the time, into `recordings/` beside the harness (see
 [Running it all the time](#running-it-all-the-time)). `./ic705.py` commands

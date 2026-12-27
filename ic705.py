@@ -15,6 +15,7 @@ import io
 import json
 import math
 import os
+import queue
 import re
 import select
 import shutil
@@ -1123,6 +1124,29 @@ class ActiveRecorder:
                  f"noise floor {self.detector.floor:.0f} dBFS")
 
 
+class Inlet:
+    """Takes in the audio from audio_source in the background, a tenth of a second at a time with the clock
+    time it ended at, so that none is lost while its user waits for the radio (which `cw` holds while it sends)."""
+
+    def __init__(self, proc):
+        self.proc, self.blocks = proc, queue.Queue()
+        self.thread = threading.Thread(target=self.fill, daemon=True)
+        self.thread.start()
+
+    def fill(self):
+        while True:
+            chunk = self.proc.stdout.read(BLOCK * 2)
+            self.blocks.put((chunk, time.time()))
+            if len(chunk) < BLOCK * 2:          # it ended
+                return
+
+    def stop(self):
+        self.proc.terminate()
+        self.proc.wait()
+        self.thread.join()
+        self.proc.stdout.close()
+
+
 RECORD_DEFAULTS = {"threshold_db": 6.0, "hang": 90.0, "pre": 5.0}
 
 
@@ -1168,7 +1192,7 @@ def record_active(args, cfg):
     log(f"A file is written to {args.path} when a signal is {args.threshold_db:g} dB over the noise; "
         f"it ends after {args.hang:g} s without one."
         + (" Recording is suspended while the radio is off or unplugged." if args.while_on else ""))
-    proc, said, checked = None, None, 0
+    inlet, said, checked = None, None, 0
 
     def say(state, line):           # once per change, not once per check
         nonlocal said
@@ -1177,12 +1201,10 @@ def record_active(args, cfg):
             log(time.strftime("%H:%M:%S  ") + line)
 
     def suspend():
-        nonlocal proc, rec
-        if proc:
-            proc.terminate()
-            proc.wait()
-            proc.stdout.close()
-            proc = None
+        nonlocal inlet, rec
+        if inlet:
+            inlet.stop()
+            inlet = None
         rec.close()
         files = rec.files
         rec = ActiveRecorder(args.path, name, args.threshold_db, args.pre, args.hang, log=log)   # learn the noise afresh
@@ -1202,9 +1224,9 @@ def record_active(args, cfg):
                 if power in ("off", "unplugged"):
                     time.sleep(POLL_SECONDS)
                     continue
-            if proc is None:
+            if inlet is None:
                 try:
-                    proc = audio_source(cfg)
+                    inlet = Inlet(audio_source(cfg))
                 except SystemExit as e:             # the radio's sound card is not there
                     if not args.while_on:
                         raise
@@ -1212,7 +1234,7 @@ def record_active(args, cfg):
                     time.sleep(POLL_SECONDS)
                     continue
                 say("listening", "The radio is on: listening.")
-            chunk = proc.stdout.read(BLOCK * 2)
+            chunk, at = inlet.blocks.get()
             if len(chunk) < BLOCK * 2:
                 if not args.while_on:
                     log("The audio stopped.")
@@ -1221,7 +1243,7 @@ def record_active(args, cfg):
                 say("no audio", "The audio stopped: recording suspended.")
                 time.sleep(POLL_SECONDS)
                 continue
-            rec.feed(chunk, time.time())
+            rec.feed(chunk, at)
             if rec.blocks % 600 == 1 and shutil.disk_usage(args.path).free / 1e9 < args.min_free_gb:
                 log(f"Stopping: less than --min-free-gb {args.min_free_gb:g} free on disk.")
                 break
@@ -1339,6 +1361,47 @@ def cmd_analyze(args, cfg):
         sys.exit(f"{args.path} is not a WAV file this can read: {e}")
     audio.show(args.path, stats)
     return audio_data(args.path, stats)
+
+
+# -- commands: the archive of contacts ----------------------------------------
+
+def cmd_qso(args, cfg):
+    import agent
+    import qso
+    if args.action == "list":
+        found = [qso.shown(q, messages=False) for q in qso.everything()]
+        for q in found:
+            print(f"{q['id']}  {q['call'] or '?':10} {q['freq'] or '?':>8} MHz  {(q['end'] - q['start']) / 60:3.0f} min  {q['title']}")
+        if not found:
+            print("No contacts in the archive yet.")
+        return found
+    if not args.id:
+        sys.exit(f"qso {args.action} needs the ID of a contact: see ic705.py qso list")
+    if not qso.load(args.id):
+        sys.exit(f"There is no contact {args.id} in the archive.")
+    if args.action == "describe":
+        if not (model := qso.model_of(cfg)):
+            sys.exit("No model is set up ([matrix.agent] in ic705.toml).")
+        try:
+            qso.describe(args.id, model)
+        except agent.AgentError as e:
+            sys.exit(f"Not described: {e}")
+    q = qso.shown(qso.load(args.id))
+    q["audio_path"] = str(qso.audio_path(args.id) or "") or None
+    print(q["title"])
+    print(time.strftime("%Y-%m-%d %H:%M", time.gmtime(q["start"])) + time.strftime(" to %H:%M UTC", time.gmtime(q["end"]))
+          + f", {q['freq'] or '?'} MHz {q['mode']}")
+    for name in ("call", "name", "qth", "rst_sent", "rst_received", "rig"):
+        if q[name]:
+            print(f"  {name.replace('_', ' '):13} {q[name]}")
+    if q["audio_path"]:
+        print(f"  audio         {q['audio_path']}")
+    if q["summary"]:
+        print(f"\n{q['summary']}")
+    print()
+    for m in q["messages"]:
+        print(f"{time.strftime('%H:%M:%S', time.localtime(m['id'] / 1000))} {m['kind'].upper()}  {qso.words(m)}")
+    return q
 
 
 # -- commands: finding signals -----------------------------------------------
@@ -1955,6 +2018,9 @@ def main(argv=None):
     sp.add_argument("--wav", action="store_true", help="put a WAV header in front, for programs that want one")
     sp.add_argument("--latency-ms", type=int, default=100, help="how much audio is delivered at a time (default 100)")
     add("listen", cmd_listen, "play receive audio on the default output").add_argument("--seconds", type=float)
+    sp = add("qso", cmd_qso, "the archive of contacts: list them, show one, or have the model describe it again")
+    sp.add_argument("action", nargs="?", choices=("list", "show", "describe"), default="list")
+    sp.add_argument("id", nargs="?", help="as list prints it")
     add("analyze", cmd_analyze, "measure a recording").add_argument("path")
 
     sp = add("sweep", cmd_sweep, "S-meter across a frequency range")

@@ -24,6 +24,7 @@ import decoder
 import ic705
 import matrix
 import procedure
+import qso
 import web
 
 
@@ -682,6 +683,19 @@ class ToneGate(unittest.TestCase):
 class RecordWhileOn(unittest.TestCase):
     """record --active --while-on stops listening while the radio is off."""
 
+    def test_no_audio_is_lost_while_the_radio_is_busy(self):
+        code = "import sys\nfor i in range(40): sys.stdout.buffer.write(bytes([i]) * 9600); sys.stdout.buffer.flush()"
+        proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE)
+        inlet = ic705.Inlet(proc)
+        try:
+            # 384 kB, far more than a pipe holds: it is taken in although nobody asks for it
+            self.assertEqual(proc.wait(10), 0)
+            got = [inlet.blocks.get(timeout=5) for _ in range(41)]
+            self.assertEqual([chunk[:1] for chunk, _ in got], [bytes([i]) for i in range(40)] + [b""])
+            self.assertLessEqual(got[0][1], got[-1][1])
+        finally:
+            inlet.stop()
+
     def test_suspends_and_resumes_with_the_radio(self):
         fake = FakeRadio()
         tmp = tempfile.TemporaryDirectory()
@@ -750,9 +764,10 @@ class Services(unittest.TestCase):
 
     def test_what_is_switched_on(self):
         import serve
-        self.assertEqual(list(serve.parts({})), ["recorder", "decoder", "web"])
-        self.assertEqual(list(serve.parts({"matrix": {"access_token": "x"}, "web": {"enabled": False}})), ["recorder", "decoder", "matrix"])
-        self.assertEqual(list(serve.parts({"matrix": {"access_token": "x", "enabled": False}, "record": {"enabled": False}})), ["decoder", "web"])
+        self.assertEqual(list(serve.parts({})), ["recorder", "decoder", "archive", "web"])
+        self.assertEqual(list(serve.parts({"matrix": {"access_token": "x"}, "web": {"enabled": False}})), ["recorder", "decoder", "archive", "matrix"])
+        self.assertEqual(list(serve.parts({"matrix": {"access_token": "x", "enabled": False}, "record": {"enabled": False}})), ["decoder", "archive", "web"])
+        self.assertNotIn("archive", serve.parts({"qso": {"enabled": False}}))
 
     def test_example_settings_are_the_defaults(self):
         import tomllib
@@ -762,6 +777,7 @@ class Services(unittest.TestCase):
         table = lambda name: tomllib.loads("".join(re.sub(r"^# (?=\w+ = )", "", line) for line in
                                                    text.split(f"[{name}]")[1].split("\n[")[0].splitlines(True)[1:]))
         self.assertEqual({k: v for k, v in table("decoder").items() if k != "enabled"}, decoder.DEFAULTS)
+        self.assertEqual({k: v for k, v in table("qso").items() if k != "enabled"}, qso.DEFAULTS)
 
     def test_starts_and_stops_together(self):
         import subprocess
@@ -788,7 +804,7 @@ class Services(unittest.TestCase):
                 p.terminate()
                 out = p.communicate(timeout=20)[0]
                 self.assertEqual(p.returncode, 0, out)
-                self.assertIn("Running: decoder, web", out)
+                self.assertIn("Running: decoder, archive, web", out)
                 with self.assertRaises(OSError):
                     urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2)
             finally:
@@ -1118,6 +1134,37 @@ class WebPage(unittest.TestCase):
         want(4)                                                 # a failure may be tried again
         wait(lambda l: l[4].get("english") == "Best regards.")
 
+    def test_contacts(self):
+        post = lambda path, body, head={"X-Rig": "1"}: self.get(path, head, json.dumps(body).encode())
+        at = time.time() - 5000
+        for n, (kind, text) in enumerate([("rx", "CQ DE W1AW K"), ("tx", "W1AW DE N0CALL K"), ("rx", "UR 579 NAME DUANE"), ("tx", "TU 73")]):
+            copylog.add(id=int((at + n * 30) * 1000), t=at + n * 30 + 20, kind=kind, freq="7.030", text=text, done=True)
+        [q] = qso.archive_new(qso.DEFAULTS, "N0CALL")
+        self.assertIn(b"CONTACTS", self.get("/qso")[1])
+        self.assertIn(b'href="/qso"', self.get("/")[1])
+        listed = json.loads(self.get("/api/qso")[1])
+        self.assertEqual((listed["model"], [c["id"] for c in listed["contacts"]]), (False, [q["id"]]))
+        this = "/api/qso/" + q["id"]
+        self.assertEqual(len(json.loads(self.get(this)[1])["messages"]), 4)
+        self.assertEqual(self.get("/api/qso/20200101-000000")[0], 404)
+        self.assertEqual(self.get("/api/qso/..%2f..")[0], 404)
+        self.assertEqual(self.get(this + "/audio.wav")[0], 404)
+        (qso.folder() / q["id"] / "audio.wav").write_bytes(b"0123456789")
+        part = lambda r: self.get(this + "/audio.wav", {"Range": r})
+        self.assertEqual(self.get(this + "/audio.wav"), (200, b"0123456789"))
+        self.assertEqual([part(r) for r in ("bytes=2-4", "bytes=7-", "bytes=-2", "bytes=5-99")],
+                         [(206, b"234"), (206, b"789"), (206, b"89"), (206, b"56789")])
+        self.assertEqual(part("bytes=10-")[0], 416)
+        self.assertEqual(post(this + "/edit", {"name": "Duane"}, {})[0], 403)
+        self.assertEqual([post(this + "/edit", b)[0] for b in ({}, [], {"id": "x"}, {"name": 1}, {"name": "x" * 41})], [400] * 5)
+        self.assertEqual(json.loads(post(this + "/edit", {"name": " Duane "})[1])["name"], "Duane")
+        self.assertEqual(post(this + "/describe", {})[0], 403)                 # no model
+        self.rig.cfg = {**self.rig.cfg, "matrix": {"agent": FakeModel("no", Contacts.ANSWER).settings()}}
+        self.assertEqual(post(this + "/describe", {})[0], 502)
+        self.assertEqual(json.loads(post(this + "/describe", {})[1])["title"], "Duane in Clinton")
+        self.assertEqual(post(this + "/delete", {})[0], 200)
+        self.assertEqual((self.get(this)[0], json.loads(self.get("/api/qso")[1])["contacts"]), (404, []))
+
     def test_page_can_be_installed_as_an_app(self):
         self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])
         status, manifest = self.get("/manifest.webmanifest")
@@ -1157,6 +1204,151 @@ class WebPage(unittest.TestCase):
         s = self.state(lambda s: s.get("scope", {}).get("sweep"))
         self.assertEqual((s["scope"]["sweep"]["lo"], s["scope"]["sweep"]["hi"]), (7000000, 7100000))
         self.assertEqual(len(s["scope"]["sweep"]["points"]), 41)
+
+
+class Contacts(unittest.TestCase):
+    """qso.py: the archive of contacts."""
+
+    T = time.mktime((2026, 12, 27, 10, 0, 0, 0, 0, -1))
+    ANSWER = json.dumps({"title": "Duane in Clinton", "summary": "They exchanged names.", "call": "W1AW", "name": "Duane",
+                         "qth": "Clinton, UT", "rst_sent": 599, "rst_received": "579", "rig": None, "more": "x"})
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        os.environ["IC705_RECORDINGS"] = self.tmp.name
+        os.environ["IC705_CONFIG"] = os.path.join(self.tmp.name, "none.toml")
+
+    def msg(self, at, kind, text, seconds=20, freq="144.060", **more):
+        return {"id": int((self.T + at) * 1000), "t": self.T + at + seconds, "kind": kind, "freq": freq, "text": text, "done": True, **more}
+
+    def contact(self, at=0, freq="144.060"):
+        return [self.msg(at, "tx", "CQ CQ DE N0CALL K", freq=freq), self.msg(at + 30, "rx", "N0CALL DE W1AW K", freq=freq),
+                self.msg(at + 60, "tx", "W1AW DE N0CALL UR 599 K", freq=freq), self.msg(at + 90, "rx", "R UR 579 NAME DUANE 73 E E", freq=freq)]
+
+    def find(self, log, now=1e5, **cfg):
+        return qso.contacts(log, {**qso.DEFAULTS, **cfg}, self.T + now)
+
+    def keep(self, log):
+        for m in log:
+            copylog.add(**m)
+        return qso.archive_new(qso.DEFAULTS, "N0CALL")
+
+    def test_what_is_a_contact(self):
+        log = self.contact()
+        self.assertEqual(self.find(log), [log])
+        self.assertEqual(self.find(log, now=300), [])                       # it may go on
+        self.assertEqual(self.find(log[:3]), [])                            # one answer is not a back and forth
+        self.assertEqual(self.find(log, min_overs=3), [])
+        self.assertEqual(self.find(log, min_seconds=300), [])
+        self.assertEqual(self.find([{**m, "kind": "rx"} for m in log]), [])  # others, overheard
+        self.assertEqual(self.find([{**m, "kind": m["kind"].replace("tx", "sidetone")} for m in log]), [])
+        self.assertEqual(self.find([m if m["kind"] == "tx" else {**m, "text": "E E TT I5"} for m in log]), [])     # noise
+
+    def test_where_one_ends_and_the_next_begins(self):
+        log = self.contact()
+        self.assertEqual(self.find(log + self.contact(1000)), [log, self.contact(1000)])
+        self.assertEqual(self.find(log + self.contact(130)), [log, self.contact(130)])          # a CQ
+        self.assertEqual(self.find(log + self.contact(130), now=300), [log])                    # the first is over at once
+        self.assertEqual(self.find(log + self.contact(130, "7.030")), [log, self.contact(130, "7.030")])
+        noise = [self.msg(250, "rx", "E T E")]
+        self.assertEqual(self.find(log + noise), [log])
+        calls = [self.msg(-100, "tx", "CQ DE N0CALL K"), self.msg(-60, "tx", "CQ DE N0CALL K")]
+        self.assertEqual(self.find(calls + log), [log])                     # calls nobody answered are not part of it
+
+    def test_kept_once_even_when_the_log_is_trimmed(self):
+        [q] = self.keep(self.contact())
+        self.assertEqual((q["id"], q["freq"], q["about"]["call"], q["audio"]), ("20261227-095958", "144.060", "W1AW", None))
+        self.assertEqual(q["overs"], {"sent": 2, "received": 2})
+        self.assertEqual(qso.archive_new(qso.DEFAULTS, "N0CALL"), [])
+        copylog.path().write_text("".join(json.dumps(m) + "\n" for m in self.contact()[1:] + [self.msg(120, "tx", "TU 73")]))
+        self.assertEqual(qso.archive_new({**qso.DEFAULTS, "min_overs": 1}, "N0CALL"), [])
+        self.assertTrue(qso.delete(q["id"]))
+        self.assertEqual((qso.everything(), qso.archive_new({**qso.DEFAULTS, "min_overs": 1}, "N0CALL")), ([], []))
+        self.assertFalse(qso.delete("../x"))
+        self.assertIsNone(qso.audio_path("../x"))
+
+    def wav(self, at, seconds, value, name="_144.060000-CW", unfinished=False):
+        import wave
+        path = os.path.join(self.tmp.name, time.strftime("%Y%m%d-%H%M%S", time.localtime(self.T + at)) + name + ".wav")
+        with wave.open(path, "wb") as w:
+            w.setparams((1, 2, 48000, 0, "NONE", ""))
+            w.writeframes(int(value).to_bytes(2, "little") * int(48000 * seconds))
+        if unfinished:
+            with open(path, "r+b") as f:
+                f.seek(40)
+                f.write(bytes(4))
+        os.utime(path, (self.T + at + seconds,) * 2)
+
+    def test_audio_is_cut_from_the_recordings(self):
+        import array
+        import wave
+        self.wav(-600, 60, 1)               # long before
+        self.wav(-20, 60, 1000)             # from before it until 40 s in
+        self.wav(80, 60, 2000, unfinished=True)
+        with open(os.path.join(self.tmp.name, "20261227-100000_other.wav"), "wb") as f:
+            f.write(b"not audio")
+        [q] = self.keep(self.contact())
+        with wave.open(str(qso.audio_path(q["id"]))) as w:
+            self.assertEqual((w.getframerate(), w.getnchannels(), w.getsampwidth()), (8000, 1, 2))
+            samples = array.array("h", w.readframes(w.getnframes()))
+        # from 5 s before the first message to 2 s after the last, without the 40 s nobody recorded
+        self.assertEqual(len(samples) / 8000, 45 + 32)
+        self.assertEqual((samples[0], samples[45 * 8000 - 1], samples[45 * 8000], samples[-1]), (1000, 1000, 2000, 2000))
+        self.assertEqual(q["audio"], {"seconds": 77})
+        self.assertEqual([m["at"] for m in q["messages"]], [2, 32, 45, 52])
+
+    def test_described_by_the_model(self):
+        [q] = self.keep(self.contact())
+        self.assertEqual(qso.shown(q)["title"], "Contact with W1AW on 144.060 MHz")
+        model = FakeModel("sorry", "<think>{}</think>```json\n" + self.ANSWER + "\n```")
+        with self.assertRaises(qso.agent.AgentError):
+            qso.describe(q["id"], model.settings())
+        self.assertIn("form", qso.load(q["id"])["trouble"])
+        qso.edit(q["id"], {"name": "Dwayne", "title": ""})
+        got = qso.shown(qso.describe(q["id"], model.settings()))
+        self.assertEqual({k: got[k] for k in ("summary", "call", "qth", "rst_sent", "rst_received", "rig", "trouble", "described")},
+                         {"summary": "They exchanged names.", "call": "W1AW", "qth": "Clinton, UT", "rst_sent": "599", "rst_received": "579",
+                          "rig": "", "trouble": "", "described": True})
+        self.assertEqual((got["name"], got["title"]), ("Dwayne", "Duane in Clinton"))      # the operator's word stands
+        self.assertEqual(qso.shown(qso.edit(q["id"], {"name": "Duane"}))["edited"], [])
+        asked = model.requests[-1][2]
+        self.assertNotIn("tools", asked)
+        self.assertIn("SENT: W1AW DE N0CALL UR 599 K", asked["messages"][1]["content"])
+
+    def test_a_call_sign_that_was_not_copied_is_not_believed(self):
+        [q] = self.keep(self.contact())
+        about = qso.understand(self.ANSWER.replace("W1AW", "K9XYZ"), q)
+        self.assertEqual(about["call"], "W1AW")
+
+    def test_the_service_asks_again_later(self):
+        for m in self.contact():
+            copylog.add(**m)
+        model = FakeModel("no", self.ANSWER)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            keeper = qso.Archiver({"matrix": {"agent": model.settings()}}, "N0CALL")
+            keeper.step()
+            keeper.step()
+            self.assertEqual(len(model.requests), 1)
+            keeper.again.clear()
+            keeper.step()
+            keeper.step()
+        self.assertEqual(len(model.requests), 2)
+        self.assertEqual(qso.shown(qso.everything()[0])["title"], "Duane in Clinton")
+        self.assertIsNone(qso.Archiver({"qso": {"describe": False}, "matrix": {"agent": model.settings()}}, "").model)
+
+    def test_command(self):
+        def run(*args):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                ic705.main(["qso", *args, "--json"])
+            return json.loads(out.getvalue())
+        self.assertEqual(run(), [])
+        [q] = self.keep(self.contact())
+        self.assertEqual(run("list")[0]["id"], q["id"])
+        self.assertEqual(len(run("show", q["id"])["messages"]), 4)
+        with self.assertRaises(SystemExit):
+            run("describe", q["id"])                                        # no model
 
 
 class FakeHomeserver:

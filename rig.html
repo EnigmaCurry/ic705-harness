@@ -299,6 +299,7 @@
     border-radius: .3rem; border: 1px solid var(--edge); background: #0d1114; color: var(--dim); font: inherit;
     font-size: .8rem; letter-spacing: .16em; }
   .switch:hover { border-color: #46525c; color: var(--ink); }
+  a.switch { text-decoration: none; }
   .switch.on { color: var(--green); border-color: #1d5a3f; }
   #scopenote { overflow: hidden; text-overflow: ellipsis; }
   .scopewrap { display: grid; grid-template: minmax(0, 2fr) minmax(0, 3fr) auto / minmax(0, 1fr); }
@@ -461,7 +462,7 @@
   </section>
 
   <section class="panel deck copy">
-    <div class="head"><span class="label">CW decoder</span><button class="switch" id="cqonly" aria-pressed="false" title="show only messages with a CQ">CQ ONLY</button><button class="switch" id="english" aria-pressed="false" title="a line under what is received that says it in plain English. A language model writes it: it can be wrong" hidden>ENGLISH</button></div>
+    <div class="head"><span class="label">CW decoder</span><button class="switch" id="cqonly" aria-pressed="false" title="show only messages with a CQ">CQ ONLY</button><button class="switch" id="english" aria-pressed="false" title="a line under what is received that says it in plain English. A language model writes it: it can be wrong" hidden>ENGLISH</button><a class="switch" href="/qso" title="the archive of contacts: transcripts and recordings">QSOS</a></div>
     <div class="none" id="decoder"></div><div class="scrolls fill" id="copy"></div>
     <div class="sent"></div>
     <form class="compose"><input maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CW TO SEND" aria-label="CW to send"><button type="button" class="clear" title="empty the box" aria-label="empty the box" hidden>×</button>

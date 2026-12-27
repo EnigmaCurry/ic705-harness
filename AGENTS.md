@@ -20,7 +20,7 @@ operate the radio with them (`--json`, exit statuses). Python standard library o
 
 - The user runs the harness as `ic705.service`, a podman quadlet
   (`container/ic705.container`): `serve.py`, which runs what is enabled in
-  `ic705.toml` (recorder, CW decoder, rig page, Matrix bridge), built from
+  `ic705.toml` (recorder, CW decoder, archive of contacts, rig page, Matrix bridge), built from
   GitHub by `container/rebuild`. It is theirs: do not
   stop or disable it unless asked. Changes to the code reach it only after a
   push and `container/rebuild` (or `container/rebuild --local`).
@@ -41,6 +41,9 @@ operate the radio with them (`--json`, exit statuses). Python standard library o
   `cmd_cw` applies them, and the page, the room and the assistant's hints only show the result (`check_cw`).
 - `english.py` has the model say received CW in plain English, for the page and
   the room. It gets no tools: keep that.
+- `qso.py` finds contacts in the copy log and keeps them in `recordings/qso/` (the user's: do not
+  delete or edit any unless asked); `qso.html` is their page. Its model gets no tools either: keep that. What came off the
+  air, and what the model wrote, goes into the page as text, never as HTML.
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command
   line, `web.py` and `rig.html` are the live rig page (it transmits
   only by running `ic705.py cw ... --tx`, never by its own CI-V, and only when

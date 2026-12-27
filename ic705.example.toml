@@ -44,6 +44,14 @@ enabled = true
 # settle_seconds = 8.0        # and its message finished this long after that
 # lag = 5.0                   # copy this soon after our own sending ended is still ours
 
+[qso]                         # the archive of contacts, in recordings/qso/, shown at /qso on the rig page
+enabled = true
+# gap_seconds = 300.0         # a pause longer than this ends a contact
+# min_overs = 2               # each side must have sent at least this many times,
+# min_seconds = 30.0          # and the whole must have lasted this long
+# describe = true             # have the model in [matrix.agent] write a title, summary and details:
+#                             # the transcript is sent to its API
+
 [web]                         # the rig page
 enabled = true
 # host = "127.0.0.1"          # this machine only. An address of this machine, or "0.0.0.0" for all
@@ -76,7 +84,7 @@ transmit = false
 # it can run shell commands in the harness's directory to read and change the
 # radio. When CW is received it offers a hint for the reply. It is not given a
 # way to transmit: only an operator's "!tx TEXT" or "!ok" does.
-# The rig page's ENGLISH switch uses the same model, also if [matrix] is not enabled.
+# The rig page's ENGLISH switch and the archive of contacts use the same model, also if [matrix] is not enabled.
 #
 # What it reads and runs is sent to that API. Its shell is the harness's own
 # (in the container: the container), so it can read this file.
