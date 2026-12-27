@@ -53,12 +53,12 @@
   /* the arrangements that show every panel (these three conditions are repeated below, one at a time) */
   @media (min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1),
          (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1) {
-    .rack { --gap: .8rem; }
+    .rack { --gap: .8rem; grid-template: "top" auto "all" minmax(0, 1fr) / minmax(0, 1fr); }
+    .rack .panel:not(.top), .divider { position: absolute; grid-area: all; }      /* where in it, layOut says */
     body .rack .deck { display: flex; }        /* whatever tab was chosen */
-    .rack .panel.closed { display: none; }     /* (layOut gives its room to the others) */
+    .rack .panel.closed { display: none; }
+    .rack .main, .rack .meter { container: small / size; }       /* made small with the dividers: see below */
     .badge.off { display: revert !important; }
-    .scope { grid-area: scope; } .meter { grid-area: meter; } .knobs { grid-area: knobs; }
-    .lamps { grid-area: lamps; } .presets { grid-area: presets; } .keyer { grid-area: keyer; } .copy { grid-area: copy; }
     .full { display: revert !important; }
     .stat.full { display: flex !important; }
     .compact { display: none !important; }
@@ -67,19 +67,13 @@
   }
   @media (min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1) {        /* tall */
     html { font-size: clamp(12px, min(1.75vw, 1.35vh), 30px); }
-    .rack { grid-template: "top top" auto "main meter" minmax(0, 1.1fr) "scope scope" minmax(0, 1.2fr)
-      "copy copy" minmax(0, 1.1fr) "knobs lamps" minmax(0, 1fr) "presets keyer" minmax(0, 1.4fr) / minmax(0, 7fr) minmax(0, 5fr); }
     .rack .top { gap: .9rem; } .rack .model { letter-spacing: .04em; } .rack .onair { letter-spacing: .08em; }
   }
   @media (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1) {       /* wide */
     html { font-size: clamp(12px, min(1vw, 1.7vh), 34px); }
-    .rack { grid-template: "top top top" auto "main meter copy" minmax(0, 1.2fr) "main meter keyer" minmax(0, .05fr)
-      "scope scope keyer" minmax(0, 1.1fr) "knobs lamps keyer" minmax(0, .1fr) "knobs lamps presets" minmax(0, .85fr) / minmax(0, 5fr) minmax(0, 3.2fr) minmax(0, 4fr); }
   }
   @media (min-width: 1800px) and (min-height: 600px) and (min-aspect-ratio: 23/10) {     /* ultra */
     html { font-size: clamp(12px, min(.8vw, 1.7vh), 40px); }
-    .rack { grid-template: "top top top top" auto "main scope scope copy" minmax(0, 1.1fr) "meter scope scope keyer" minmax(0, 1.1fr)
-      "knobs knobs lamps presets" minmax(0, .8fr) / minmax(0, 3.2fr) minmax(0, 2.6fr) minmax(0, 2.6fr) minmax(0, 3fr); }
   }
 
   /* a panel, not a page: only text worth copying can be selected */
@@ -97,7 +91,16 @@
   .close::before { content: ""; position: absolute; inset: 0 0 -.3rem -.3rem; }      /* easier to hit than it looks */
   .close:hover, .close:focus-visible { color: var(--amber); outline: none; }
   .rack .panel:not(.top)::after { display: none !important; }
-  #showall[hidden] { display: none !important; }
+  #showall[hidden], #resetui[hidden] { display: none !important; }
+  .grip { position: absolute; z-index: 2; top: 0; left: 50%; width: 5rem; height: .9rem; margin-left: -2.5rem; padding: 0; background: none; border: 0; cursor: grab; touch-action: none; }
+  .grip::before { content: ""; position: absolute; left: 1.5rem; right: 1.5rem; top: .35rem; height: .2rem; border-radius: .1rem; background: #46525c; }
+  .grip:hover::before, .grip:focus-visible::before { background: var(--amber); } .grip:focus-visible { outline: none; }
+  .panel.moving { z-index: 4; opacity: .75; pointer-events: none; } .moving .grip { cursor: grabbing; }
+  .panel.target { outline: 2px solid var(--amber); outline-offset: -2px; }
+  .divider { z-index: 1; touch-action: none; cursor: col-resize; } .divider.down { cursor: row-resize; }
+  .divider::before { content: ""; position: absolute; inset: 0 calc(50% - 1px); border-radius: 1px; }
+  .divider.down::before { inset: calc(50% - 1px) 0; }
+  .divider:hover::before, .divider:focus-visible::before, .divider.sizing::before { background: var(--amber); } .divider:focus-visible { outline: none; }
   .deck { display: flex; flex-direction: column; gap: .5rem; }
   .fill { flex: 1 1 0; min-height: 0; }
   .label { font-size: .75rem; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
@@ -182,6 +185,12 @@
   .bar .level { height: 100%; width: 0; background: linear-gradient(90deg, var(--green), var(--amber) 70%, var(--red));
     background-size: 100vw 100%; transition: width .15s linear; }
   .bar .val { text-align: right; color: var(--ink); }
+
+  /* a small display keeps the frequency, and a small meter the dial */
+  @container small (max-width: 28rem) or (max-height: 11rem) {
+    .rack .main .badge.off, .main .memname small { display: none !important; } .main .flags { flex-wrap: nowrap; }
+  }
+  @container small (max-height: 9.5rem) { .meter .bars { display: none; } }
 
   /* controls */
   .ctl { cursor: pointer; }
@@ -340,6 +349,7 @@
     <div class="stat full"><span class="label">UTC</span><b id="utc">—</b></div>
     <div class="stat"><span class="label">Radio clock</span><b><span class="full" id="rdate"></span><span id="rclock">—</span></b></div>
     <button class="switch full" id="showall" title="bring back the panels that were closed" hidden>SHOW ALL</button>
+    <button class="switch full" id="resetui" title="put the panels back where they were, at their usual sizes" hidden>RESET</button>
     <button class="switch full" id="tomobile" title="show the page at the size of a phone; drag the corners to resize it">MOBILE</button>
     <button class="onair" id="onair">STANDBY</button>
   </section>
@@ -730,67 +740,185 @@ function showTab(id) {
   try { localStorage.setItem("rig-tab", id); } catch (e) { /* not remembered, then */ }
 }
 
-// ---- closing panels (in the arrangements that show them all) ----
-// With nothing closed the style sheet arranges them. Otherwise the same arrangement is worked out
-// here without the closed ones, and what is left shares their room: across() and down() are
-// a row and a column of [share, panel or group].
+// ---- arranging panels (in the arrangements that show them all) ----
+// Each arrangement is a tree: across() and down() are a row and a column of [share, slot or group].
+// A slot has the name of the panel that is usually in it. Kept for each arrangement: which panel is in
+// which slot, and shares changed with the dividers. A closed panel's slot is left out, and the others
+// in its group share the room.
 const across = (...of) => ({down: false, of}), down = (...of) => ({down: true, of});
-const LAYOUTS = [       // [the condition, as in the style sheet; the arrangement]: the first that holds
-  ["(min-width: 1800px) and (min-height: 600px) and (min-aspect-ratio: 23/10)", down(
+const LAYOUTS = [       // [name, the condition as in the style sheet, the tree]: the first that holds
+  ["ultra", "(min-width: 1800px) and (min-height: 600px) and (min-aspect-ratio: 23/10)", down(
     [2.2, across([3.2, down([1, "main"], [1, "meter"])], [5.2, "scope"], [3, down([1, "copy"], [1, "keyer"])])],
     [.8, across([5.8, "knobs"], [2.6, "lamps"], [3, "presets"])])],
-  ["(min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1)", across(
+  ["wide", "(min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1)", across(
     [8.2, down([1.25, across([5, "main"], [3.2, "meter"])], [1.1, "scope"], [.95, across([5, "knobs"], [3.2, "lamps"])])],
-    [4, down([1.2, "copy"], [1.2, "keyer"], [.85, "presets"])])],
-  ["(min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1)", down(
+    [4, down([1.1, "copy"], [1.25, "keyer"], [.8, "presets"])])],
+  ["tall", "(min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1)", down(
     [1.1, across([7, "main"], [5, "meter"])], [1.2, "scope"], [1.1, "copy"], [1, across([7, "knobs"], [5, "lamps"])], [1.4, across([7, "presets"], [5, "keyer"])])],
-].map(([when, plan]) => ({when: matchMedia(when), plan}));
+].map(([name, when, plan]) => ({name, when: matchMedia(when), plan}));
 const PANELS = {main: "Display", meter: "Meter", scope: "Spectrum scope", copy: "CW decoder", keyer: "Keyer memories", knobs: "Levels", lamps: "Functions", presets: "Presets"};
-let closed = [];
-const readClosed = () => { try { closed = (JSON.parse(localStorage.getItem("rig-closed")) || []).filter(id => id in PANELS); } catch (e) { closed = []; } };
+const LEAST = {w: 15, h: 9};             // rem: a divider makes no panel smaller than this
+let closed = [], arranged = {};          // arranged: {name of arrangement: {slots: {slot: panel}, shares: {path of group: [share, ...]}}}
 const panelOf = id => document.querySelector(".rack > .panel." + id);
-function without(plan) {                 // the plan less what is closed; null if nothing is left of it
-  if (typeof plan === "string") return closed.includes(plan) ? null : plan;
-  const of = plan.of.map(([share, part]) => [share, without(part)]).filter(([, part]) => part);
-  return of.length ? {down: plan.down, of} : null;
-}
-function layOut() {
-  const rack = document.querySelector(".rack"), use = LAYOUTS.find(l => l.when.matches), places = {};
-  for (const id in PANELS) { panelOf(id).classList.toggle("closed", closed.includes(id)); panelOf(id).style.gridArea = ""; }
-  rack.style.gridTemplate = rack.querySelector(".top").style.gridArea = "";
-  $("showall").hidden = !closed.length;
-  const plan = use && closed.length && without(use.plan);
-  if (plan) {
-    (function place(part, x, y, w, h) {  // where each goes, in fractions of the whole
-      if (typeof part === "string") { places[part] = [y, x, y + h, x + w]; return; }
-      const sum = part.of.reduce((n, [share]) => n + share, 0);
-      for (const [share, inner] of part.of) {
-        if (part.down) { place(inner, x, y, w, h * share / sum); y += h * share / sum; }
-        else { place(inner, x, y, w * share / sum, h); x += w * share / sum; }
-      }
-    })(plan, 0, 0, 1, 1);
-    const lines = (a, b) => [...new Set(Object.values(places).flatMap(p => [p[a], p[b]]).map(n => n.toFixed(4)))].sort();
-    const rows = lines(0, 2), cols = lines(1, 3), tracks = l => l.slice(1).map((n, i) => `minmax(0, ${((n - l[i]) * 100).toFixed(2)}fr)`).join(" ");
-    rack.style.gridTemplate = `auto ${tracks(rows)} / ${tracks(cols)}`;
-    rack.querySelector(".top").style.gridArea = "1 / 1 / 2 / -1";
-    for (const [id, [y0, x0, y1, x1]] of Object.entries(places))
-      panelOf(id).style.gridArea = [rows.indexOf(y0.toFixed(4)) + 2, cols.indexOf(x0.toFixed(4)) + 1, rows.indexOf(y1.toFixed(4)) + 2, cols.indexOf(x1.toFixed(4)) + 1].join(" / ");
+const layoutNow = () => LAYOUTS.find(l => l.when.matches);
+const arrangedIn = l => arranged[l.name] ||= {slots: {}, shares: {}};
+function readArranged() {                // (what is stored may be from another version of this page)
+  const stored = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
+  const list = stored("rig-closed"), all = stored("rig-layout") || {};
+  closed = Array.isArray(list) ? list.filter(id => id in PANELS) : [];
+  arranged = {};
+  for (const l of LAYOUTS) {
+    const {slots, shares} = Object(all[l.name]), keep = arrangedIn(l), ids = Object.keys(PANELS);
+    if (slots && new Set(ids.map(id => slots[id] || id)).size === ids.length && ids.every(id => (slots[id] || id) in PANELS)) for (const id of ids) if (slots[id] && slots[id] !== id) keep.slots[id] = slots[id];
+    (function groups(plan, path) {
+      if (typeof plan === "string") return;
+      const s = Object(shares)[path];
+      if (Array.isArray(s) && s.length === plan.of.length && s.every(n => Number.isFinite(n) && n > 0)) keep.shares[path] = s;
+      plan.of.forEach(([, part], i) => groups(part, path + i));
+    })(l.plan, "/");
   }
+}
+function keepArranged() {
+  try { localStorage.setItem("rig-closed", JSON.stringify(closed)); localStorage.setItem("rig-layout", JSON.stringify(arranged)); } catch (e) { /* not remembered, then */ }
+}
+function treeOf(l) {                     // the tree with panels for slots and without what is closed; null if nothing is left
+  const {slots, shares} = arrangedIn(l);
+  return (function part(plan, path) {
+    if (typeof plan === "string") { const id = slots[plan] || plan; return closed.includes(id) ? null : id; }
+    const of = plan.of.map(([share, p], i) => ({i, share: (shares[path] || [])[i] || share, part: part(p, path + i)})).filter(o => o.part);
+    return of.length ? {path, down: plan.down, of, usual: plan.of.map(([share]) => share)} : null;
+  })(l.plan, "/");
+}
+function least(part, side) {             // the smallest a panel or group may be, in px
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  if (typeof part === "string") return LEAST[side] * rem;
+  const each = part.of.map(o => least(o.part, side));
+  return part.down === (side === "h") ? each.reduce((a, b) => a + b) + .8 * rem * (each.length - 1) : Math.max(...each);
+}
+function squeeze(part, px, side, shares) {      // a group has a new size: where one in it would become too small, the others give
+  if (typeof part === "string") return;
+  if (part.down !== (side === "h")) return part.of.forEach(o => squeeze(o.part, px, side, shares));
+  const s = shares[part.path] || part.usual, rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const room = px - .8 * rem * (part.of.length - 1), sum = part.of.reduce((n, o) => n + s[o.i], 0), low = part.of.map(o => least(o.part, side));
+  let size = part.of.map(o => s[o.i] * room / sum);
+  if (low.reduce((a, b) => a + b) <= room && size.some((n, i) => n < low[i] - .5)) {
+    const held = low.map(() => false);
+    for (let again = true; again;) {
+      again = false;
+      const left = room - low.reduce((n, l, i) => n + (held[i] ? l : 0), 0), free = part.of.reduce((n, o, i) => n + (held[i] ? 0 : s[o.i]), 0);
+      size = part.of.map((o, i) => held[i] ? low[i] : s[o.i] * left / free);
+      size.forEach((n, i) => { if (!held[i] && n < low[i] - .01) held[i] = again = true; });
+    }
+    const to = shares[part.path] = [...s]; part.of.forEach((o, i) => { to[o.i] = size[i] * sum / room; });
+  }
+  part.of.forEach((o, i) => squeeze(o.part, size[i], side, shares));
+}
+const dividers = {};                     // by the group and the two parts it is between; kept while it is dragged
+function layOut() {
+  const l = layoutNow(), tree = l && treeOf(l), used = new Set();
+  // lengths are [fraction of the whole, number of gaps], so that they follow the window without us
+  const css = ([f, g]) => `calc(${(f * 100).toFixed(4)}% + ${g.toFixed(4)} * var(--gap))`, plus = (a, b) => [a[0] + b[0], a[1] + b[1]];
+  const put = (el, x, y, w, h) => Object.assign(el.style, {left: css(x), top: css(y), width: css(w), height: css(h)});
+  for (const id in PANELS) {
+    panelOf(id).classList.toggle("closed", closed.includes(id));
+    if (!l) Object.assign(panelOf(id).style, {left: "", top: "", width: "", height: ""});
+  }
+  if (tree) (function place(part, x, y, w, h) {
+    if (typeof part === "string") return put(panelOf(part), x, y, w, h);
+    const whole = part.down ? h : w, sum = part.of.reduce((n, o) => n + o.share, 0), gaps = part.of.length - 1;
+    let at = part.down ? y : x;
+    part.of.forEach((o, n) => {
+      const size = [whole[0] * o.share / sum, (whole[1] - gaps) * o.share / sum], next = part.of[n + 1];
+      if (part.down) place(o.part, x, at, w, size); else place(o.part, at, y, size, h);
+      at = plus(at, size);
+      if (!next) return;
+      const key = part.path + ":" + o.i + ":" + next.i, d = dividers[key] ||= divider(); used.add(key);
+      Object.assign(d, {group: part, before: o, after: next, layout: l});
+      d.el.classList.toggle("down", part.down); d.el.setAttribute("aria-orientation", part.down ? "horizontal" : "vertical");
+      if (part.down) put(d.el, x, at, w, [0, 1]); else put(d.el, at, y, [0, 1], h);
+      at = plus(at, [0, 1]);
+    });
+  })(tree, [0, 0], [0, 0], [1, 0], [1, 0]);
+  for (const key in dividers) if (!used.has(key)) { dividers[key].el.remove(); delete dividers[key]; }
+  $("showall").hidden = !closed.length;
+  $("resetui").hidden = !l || !Object.keys(arrangedIn(l).slots).length && !Object.keys(arrangedIn(l).shares).length;
   turnPages();
 }
-function setClosed(ids) {
-  closed = ids; layOut(); fitOnair();
-  try { localStorage.setItem("rig-closed", JSON.stringify(ids)); } catch (e) { /* not remembered, then */ }
+function divider() {
+  const el = document.createElement("div"), d = {el}; let from = null;
+  el.className = "divider"; el.tabIndex = 0; el.title = "drag to resize; double-click for the usual sizes"; el.setAttribute("role", "separator");
+  const sizes = () => {                  // of the two parts beside it, in px
+    const side = d.group.down ? "height" : "width", px = part => {
+      if (typeof part === "string") return panelOf(part).getBoundingClientRect()[side];
+      const each = part.of.map(o => px(o.part)), gap = el.getBoundingClientRect()[side];
+      return part.down === d.group.down ? each.reduce((a, b) => a + b) + gap * (each.length - 1) : each[0];
+    };
+    return [px(d.before.part), px(d.after.part)];
+  };
+  const start = () => ({sizes: sizes(), shares: {...arrangedIn(d.layout).shares}});
+  const move = ({sizes: [a, b], shares: old}, by) => {      // always from where it started, so that going back undoes it
+    const side = d.group.down ? "h" : "w", lo = Math.min(a, least(d.before.part, side)), hi = a + b - Math.min(b, least(d.after.part, side));
+    const now = Math.max(lo, Math.min(hi, a + by)), shares = arrangedIn(d.layout).shares = {...old};
+    const s = shares[d.group.path] = [...(shares[d.group.path] || d.group.usual)], both = s[d.before.i] + s[d.after.i];
+    s[d.before.i] = both * now / (a + b); s[d.after.i] = both - s[d.before.i];
+    squeeze(d.before.part, now, side, shares); squeeze(d.after.part, a + b - now, side, shares);
+    layOut();
+  };
+  const at = e => d.group.down ? e.clientY : e.clientX;
+  el.onpointerdown = e => { if (e.button) return; el.setPointerCapture(e.pointerId); el.classList.add("sizing"); from = {at: at(e), ...start()}; };
+  el.onpointermove = e => { if (from && at(e) !== from.last) { from.last = at(e); if (from.moved || from.last !== from.at) { from.moved = true; move(from, from.last - from.at); } } };
+  el.onlostpointercapture = () => { if (!from) return; const {moved} = from; from = null; el.classList.remove("sizing"); if (moved) { keepArranged(); fitOnair(); } };
+  el.ondblclick = () => { delete arrangedIn(d.layout).shares[d.group.path]; layOut(); keepArranged(); fitOnair(); };
+  el.onkeydown = e => {
+    const by = (d.group.down ? {ArrowUp: -16, ArrowDown: 16} : {ArrowLeft: -16, ArrowRight: 16})[e.key]; if (!by) return;
+    e.preventDefault(); move(start(), by); keepArranged(); fitOnair();
+  };
+  document.querySelector(".rack").append(el);
+  return d;
+}
+function swap(a, b) {                    // two panels change places, in this arrangement
+  const l = layoutNow(); if (!l) return;
+  const {slots} = arrangedIn(l), slotOf = id => Object.keys(PANELS).find(s => (slots[s] || s) === id), sa = slotOf(a), sb = slotOf(b);
+  for (const [slot, id] of [[sa, b], [sb, a]]) if (slot === id) delete slots[slot]; else slots[slot] = id;
+  layOut(); keepArranged(); fitOnair();
+}
+function grip(id, name) {                // drag it onto another panel to swap the two
+  const b = document.createElement("button"), panel = panelOf(id); let from = null, over = null;
+  b.className = "grip full"; b.title = "drag onto another panel to swap them"; b.setAttribute("aria-label", "move " + name + " (arrow keys swap it with the panel before or after)");
+  const aim = to => { if (over === to) return; if (over) panelOf(over).classList.remove("target"); over = to; if (over) panelOf(over).classList.add("target"); };
+  const end = drop => { if (!from) return; from = null; const to = over; aim(null); panel.classList.remove("moving"); panel.style.transform = ""; if (drop && to) swap(id, to); };
+  b.onpointerdown = e => { if (e.button) return; b.setPointerCapture(e.pointerId); b.focus(); from = [e.clientX, e.clientY]; panel.classList.add("moving"); };
+  b.onpointermove = e => {
+    if (!from) return;
+    panel.style.transform = `translate(${e.clientX - from[0]}px, ${e.clientY - from[1]}px)`;
+    aim(Object.keys(PANELS).find(o => { if (o === id || closed.includes(o)) return false; const r = panelOf(o).getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }) || null);
+  };
+  b.onpointerup = () => end(true); b.onpointercancel = b.onlostpointercapture = () => end(false);
+  b.onkeydown = e => {
+    if (e.key === "Escape") return end(false);
+    const by = {ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1}[e.key]; if (!by || from) return;
+    e.preventDefault();
+    const order = []; (function walk(p) { if (typeof p === "string") order.push(p); else p.of.forEach(o => walk(o.part)); })(treeOf(layoutNow()));
+    const other = order[order.indexOf(id) + by]; if (other) swap(id, other);
+  };
+  return b;
 }
 for (const [id, name] of Object.entries(PANELS)) {
   const b = document.createElement("button");
   b.className = "close full"; b.textContent = "×"; b.title = "close this panel (SHOW ALL, at the top, brings it back)"; b.setAttribute("aria-label", "close " + name);
-  b.onclick = () => setClosed([...closed, id]);
-  panelOf(id).append(b);
+  b.onclick = () => { closed = [...closed, id]; layOut(); keepArranged(); fitOnair(); };
+  panelOf(id).append(grip(id, name), b);
 }
-$("showall").onclick = () => setClosed([]);
+$("showall").onclick = () => { closed = []; layOut(); keepArranged(); fitOnair(); };
+let resetArmed = null;
+const disarmReset = () => { clearTimeout(resetArmed); resetArmed = null; $("resetui").textContent = "RESET"; };
+$("resetui").onclick = () => {           // two presses: an arrangement takes a while to make
+  if (!resetArmed) { $("resetui").textContent = "SURE?"; resetArmed = setTimeout(disarmReset, 4000); return; }
+  disarmReset(); const l = layoutNow(); if (l) delete arranged[l.name];
+  layOut(); keepArranged(); fitOnair();
+};
 for (const l of LAYOUTS) l.when.addEventListener("change", layOut);
-addEventListener("storage", e => { if (e.key === "rig-closed") { readClosed(); layOut(); } });     // closed in another window, or in the mobile frame
+addEventListener("storage", e => { if (e.key === "rig-closed" || e.key === "rig-layout") { readArranged(); layOut(); } });     // changed in another window, or in the mobile frame
 
 const PAGERS = [];
 function pager(panel, target) {          // target() is what the buttons page through now
@@ -819,7 +947,7 @@ $("job").addEventListener("toggle", turnPages);
 addEventListener("resize", turnPages);
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.dataset.tab));
 let firstTab = null; try { firstTab = localStorage.getItem("rig-tab"); } catch (e) { /* the scope, then */ }
-readClosed(); layOut();
+readArranged(); layOut();
 showTab(TABS.some(([id]) => id === firstTab) ? firstTab : "scope");
 
 // ---- sending CW (only if the server allows it; it runs `ic705.py cw`, with that command's limits) ----
@@ -953,7 +1081,7 @@ const SHORT = {RECEIVE: "RCV", STANDBY: "STBY", SIDETONE: "TONE", "ON AIR": "TX"
 let onairText = "STANDBY", onairFit = "";
 function fitOnair(text = onairText) {    // where it would be cut off, the strip does without other things, then the word is shortened
   onairText = text;
-  const el = $("onair"), top = el.parentElement, now = [text, $("link").textContent, $("call").textContent, top.textContent.length - el.textContent.length, $("showall").hidden, top.clientWidth, innerHeight].join("|");
+  const el = $("onair"), top = el.parentElement, now = [text, $("link").textContent, $("call").textContent, top.textContent.length - el.textContent.length, $("showall").hidden, $("resetui").hidden, top.clientWidth, innerHeight].join("|");
   if (now === onairFit) return;          // measuring costs a layout: only when something changed
   const cut = () => el.getBoundingClientRect().right > top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
   onairFit = now; el.textContent = text; top.classList.remove("no-date", "no-model", "no-supply", "no-utc", "no-clock");
@@ -1052,8 +1180,10 @@ document.body.classList.toggle("nested", nested);
 try { Object.assign(device, JSON.parse(localStorage.getItem("rig-device"))); } catch (e) { /* the usual size, then */ }
 const keepDevice = () => { try { localStorage.setItem("rig-device", JSON.stringify(device)); } catch (e) { /* not remembered, then */ } };
 const within = (n, lo, hi) => Math.round(Math.max(lo, Math.min(n, Math.max(lo, hi))));
-function deviceSize(w, h) {              // what fits in the window
-  return [within(w, 280, $("stage").clientWidth - 32), within(h, 320, $("stage").clientHeight - 32)];
+function deviceSize(w, h) {              // what fits in the window, and is large enough to use: 280 x 400, or 321 x 320
+  const wide = $("stage").clientWidth - 32, high = $("stage").clientHeight - 32;
+  w = within(w, high < 400 ? 321 : 280, wide);
+  return [w, within(h, w <= 320 ? 400 : 320, high)];
 }
 function placeDevice() {
   if (!document.body.classList.contains("framed")) return;

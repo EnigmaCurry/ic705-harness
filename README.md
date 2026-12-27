@@ -180,8 +180,11 @@ buttons.
 
 Where every panel shows, the × in a panel's corner closes it and the others grow
 into its room. The browser remembers which are closed; SHOW ALL in the top
-strip brings them all back. Small windows are not affected: the tabs still
-reach every panel.
+strip brings them all back. Drag the space between panels to resize them
+(double-click it for the usual sizes), and drag a panel by the bar at its top
+centre onto another to swap the two. RESET undoes sizes and places. Upright,
+ordinary and ultrawide windows each remember their own. Small windows are not
+affected: the tabs still reach every panel.
 
 MOBILE in the top strip (where every panel shows, and not on a phone or tablet)
 puts the page in a frame the size of a phone, to see and use the small layout
