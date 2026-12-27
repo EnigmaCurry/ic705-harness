@@ -66,7 +66,7 @@
   @media (min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1) {        /* tall */
     html { font-size: clamp(12px, min(1.75vw, 1.35vh), 30px); }
     .rack { grid-template: "top top" auto "main meter" minmax(0, 1.1fr) "scope scope" minmax(0, 1.2fr)
-      "copy copy" minmax(0, .8fr) "knobs lamps" minmax(0, 1fr) "presets keyer" minmax(0, 1.4fr) / minmax(0, 7fr) minmax(0, 5fr); }
+      "copy copy" minmax(0, 1.1fr) "knobs lamps" minmax(0, 1fr) "presets keyer" minmax(0, 1.4fr) / minmax(0, 7fr) minmax(0, 5fr); }
     .rack .top { gap: .9rem; } .rack .model { letter-spacing: .04em; } .rack .onair { letter-spacing: .08em; }
   }
   @media (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1) {       /* wide */
@@ -221,8 +221,8 @@
   .compose button { flex: none; padding: .5rem .6rem; letter-spacing: .06em; }
   .btn.tx { color: #ff9a92; background: #240d0b; border-color: #6a2622; }
   .btn.tx.arm, .btn.tx.stop { color: #fff; background: var(--red); border-color: #ff8a82; }
-  #sent { flex: none; display: none; font-size: .8rem; line-height: 1.3; max-height: 2.6em; overflow: hidden; color: var(--green); overflow-wrap: anywhere; }
-  #sent.bad { color: var(--red); } .can-tx #sent:not(:empty) { display: block; }
+  .sent { flex: none; display: none; font-size: .8rem; line-height: 1.3; max-height: 2.6em; overflow: hidden; color: var(--green); overflow-wrap: anywhere; }
+  .sent.bad { color: var(--red); } .can-tx .sent:not(:empty) { display: block; }
   .can-tx .mem b.pick { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
   .onair.tx { cursor: pointer; }
   button.onair { font-family: inherit; cursor: default; }
@@ -356,14 +356,17 @@
   <section class="panel deck copy">
     <div class="head"><span class="label">CW decoder</span><button class="switch" id="cqonly" aria-pressed="false" title="show only messages with a CQ">CQ ONLY</button><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
     <div class="none" id="decoder"></div><div class="paged fill" id="copy"></div>
+    <div class="sent"></div>
+    <form class="compose"><input maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CW TO SEND" aria-label="CW to send">
+      <button type="button" class="btn tone" title="sound it on the radio without transmitting">TONE</button><button class="btn tx">TRANSMIT</button></form>
   </section>
 
   <section class="panel deck keyer">
     <div class="head"><span class="label">Keyer memories</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
     <div class="paged fill" id="keyerbody"><div id="keyer"></div><dl class="facts" id="facts"></dl></div>
-    <div id="sent" role="status"></div>
-    <form class="compose" id="compose"><input id="cwtext" maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CW TO SEND" aria-label="CW to send">
-      <button type="button" class="btn" id="tone" title="sound it on the radio without transmitting">TONE</button><button class="btn tx" id="send">TRANSMIT</button></form>
+    <div class="sent" role="status"></div>
+    <form class="compose"><input maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CW TO SEND" aria-label="CW to send">
+      <button type="button" class="btn tone" title="sound it on the radio without transmitting">TONE</button><button class="btn tx">TRANSMIT</button></form>
   </section>
 
   <nav class="tabs compact" role="tablist" id="tabs"></nav>
@@ -672,47 +675,58 @@ let firstTab = null; try { firstTab = localStorage.getItem("rig-tab"); } catch (
 showTab(TABS.some(([id]) => id === firstTab) ? firstTab : "scope");
 
 // ---- sending CW (only if the server allows it; it runs `ic705.py cw`, with that command's limits) ----
+// The decoder and the keyer panel each have a box for it; the text in them is the same.
 let canSend = false, sending = false, sentSeen = null, sendArmed = null;
+const boxes = [...document.querySelectorAll(".compose")].map(form => ({form, input: form.querySelector("input"), tone: form.querySelector(".tone"), go: form.querySelector(".tx")}));
+const cwText = () => boxes[0].input.value.trim();
+const setText = (text, but) => { for (const b of boxes) if (b.input !== but) b.input.value = text; disarm(); };
 function unlock(on) {
   canSend = !!on; document.body.classList.toggle("can-tx", canSend);
   for (const id of TX_LEVELS) document.querySelector(`.knob[data-id=${id}]`).classList.toggle("fixed", !canSend);
   for (const id of TX_FUNCS) $("l-" + id).classList.toggle("fixed", !canSend);
   turnPages();
 }
-function disarm() { clearTimeout(sendArmed); sendArmed = null; $("send").classList.remove("arm"); if (!sending) $("send").textContent = "TRANSMIT"; }
+function disarm() {
+  clearTimeout(sendArmed); sendArmed = null;
+  for (const b of boxes) { b.go.classList.remove("arm"); if (!sending) b.go.textContent = "TRANSMIT"; }
+}
 const stopSending = () => post("/api/cw/stop", {}).catch(() => toast("STOP DID NOT REACH THE SERVER. Stop at the radio."));
 function send(how) {
-  const text = $("cwtext").value.trim(); if (!text) return $("cwtext").focus();
+  const text = cwText(); if (!text) return;
   post("/api/cw", {text, how}).then(async r => { if (!r.ok) toast("NOT sent: " + (await r.json()).error); }).catch(() => toast("No answer from the server: it may not have been sent."));
 }
-$("compose").onsubmit = e => {           // the first press arms, the second sends; while sending, it stops
-  e.preventDefault();
-  if (sending) return stopSending();
-  if (!$("cwtext").value.trim()) return $("cwtext").focus();
-  if (sendArmed) { disarm(); return send("tx"); }
-  if (!/^CW/.test(last.mode || "")) return toast(`The radio is in ${last.mode || "?"}: set CW first.`);
-  $("send").classList.add("arm"); $("send").textContent = "CONFIRM"; sendArmed = setTimeout(disarm, 4000);
-};
-$("cwtext").oninput = disarm;            // what is confirmed is what was armed
-$("tone").onclick = () => { disarm(); if (!sending) send("sidetone"); };
+for (const b of boxes) {
+  b.form.onsubmit = e => {               // the first press arms, the second sends; while sending, it stops
+    e.preventDefault();
+    if (sending) return stopSending();
+    if (!cwText()) return b.input.focus();
+    if (b.go.classList.contains("arm")) { disarm(); return send("tx"); }
+    if (!/^CW/.test(last.mode || "")) return toast(`The radio is in ${last.mode || "?"}: set CW first.`);
+    disarm(); b.go.classList.add("arm"); b.go.textContent = "CONFIRM"; sendArmed = setTimeout(disarm, 4000);
+  };
+  b.input.oninput = () => setText(b.input.value, b.input);     // also disarms: what is confirmed is what was armed
+  b.tone.onclick = () => { disarm(); if (!cwText()) b.input.focus(); else if (!sending) send("sidetone"); };
+}
 $("onair").onclick = () => { if (sending) stopSending(); };
 $("keyer").onclick = e => {              // a memory's label puts its text in the box
   const b = e.target.closest("b.pick"); if (!b || !canSend) return;
-  $("cwtext").value = b.nextElementSibling.textContent; disarm();
+  setText(b.nextElementSibling.textContent);
 };
 function showSending(s) {
   const job = s.sending; sending = !!(job && job.running);
-  $("send").classList.toggle("stop", sending); $("cwtext").disabled = $("tone").disabled = sending;
-  if (sending) $("send").textContent = "STOP"; else if (!sendArmed) $("send").textContent = "TRANSMIT";
+  for (const b of boxes) {
+    b.go.classList.toggle("stop", sending); b.input.disabled = b.tone.disabled = sending;
+    if (sending) b.go.textContent = "STOP"; else if (!sendArmed) b.go.textContent = "TRANSMIT";
+  }
   const now = job ? job.n + ":" + job.running : "none"; if (now === sentSeen) return;
   const first = sentSeen === null; sentSeen = now;
   if (!job) return;
   const tx = job.how === "tx", why = job.output.split("\n").filter(Boolean).pop() || "";
-  $("sent").classList.toggle("bad", job.ok === false);
-  $("sent").textContent = job.running ? `${tx ? "SENDING" : "SIDETONE"}: ${job.text}` : job.ok ? `${tx ? "Sent" : "Sounded, not transmitted"}: ${job.text}`
+  const note = job.running ? `${tx ? "SENDING" : "SIDETONE"}: ${job.text}` : job.ok ? `${tx ? "Sent" : "Sounded, not transmitted"}: ${job.text}`
     : job.code === 4 ? "CHECK THE RADIO NOW: it may still be transmitting." : job.stop ? `Stopped: ${job.text}` : `NOT sent: ${why}`;
-  if (!first && job.ok === false) toast($("sent").textContent);
-  if (!first && job.ok && tx && $("cwtext").value.trim().split(/\s+/).join(" ") === job.text) $("cwtext").value = "";
+  for (const el of document.querySelectorAll(".sent")) { el.classList.toggle("bad", job.ok === false); el.textContent = note; }
+  if (!first && job.ok === false) toast(note);
+  if (!first && job.ok && tx && cwText().split(/\s+/).join(" ") === job.text) setText("");
   turnPages();
 }
 
@@ -740,7 +754,7 @@ function loadCopy(n) {
 $("cqonly").onclick = () => { const on = $("cqonly").classList.toggle("on"); $("cqonly").setAttribute("aria-pressed", on); $("copy").scrollTop = 0; drawCopy(); };
 $("copy").onclick = e => {               // a call sign starts an answer to that station, in the box: nothing is sent
   const who = e.target.closest(".rx .station"); if (!who || !canSend || sending) return;
-  $("cwtext").value = `${who.textContent} DE ${mine()} `; disarm(); showTab("keyer"); $("cwtext").focus();
+  setText(`${who.textContent} DE ${mine()} `); boxes[0].input.focus();
 };
 
 // ---- presets ----

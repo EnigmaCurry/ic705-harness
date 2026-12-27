@@ -206,8 +206,8 @@ What the page can change:
 transmit, and power, mic, compressor, VOX and break-in are shown but locked.
 With it:
 
-- A box under the keyer memories sends CW: type the text, or tap a memory's
-  label (M1) to put its text there, then press TRANSMIT and CONFIRM. TONE
+- A box under the CW decoder, and the same one under the keyer memories, sends
+  CW: type the text, or tap a memory's label (M1) to put its text there, then press TRANSMIT and CONFIRM. TONE
   sounds it on the radio without transmitting. While it sends, that button and
   the ON AIR lamp are STOP.
 - It is sent by `ic705.py cw TEXT --tx`, so the `[tx]` limits, the SWR stop and
@@ -236,8 +236,8 @@ enable it, and relaunch Chrome. Over https the app also opens while the server
 is unreachable, says NO SERVER, and goes live when it is back. The app's files
 are in `pwa/`.
 
-It reads `rig.html` and the presets as they are now; a change to the Python
-files needs a restart.
+From a checkout, a change to `rig.html` needs only a reload of the page, and one
+to the Python files a restart. In the container, both need `container/rebuild`.
 
 `http://127.0.0.1:7050/?demo` draws made-up signals on the scope, to see what
 it looks like on a quiet band.
