@@ -177,8 +177,14 @@ The page can do two things besides watch:
 
 It cannot transmit. It listens on this machine only, and refuses requests
 that do not come from its own page, so another web site open in the same
-browser cannot drive the radio. `--host 0.0.0.0` would open it to your
-network; there is no password, so do that only on a network you trust.
+browser cannot drive the radio.
+
+To open it from a phone or another computer, run `./web.py --host 0.0.0.0` (or
+set `host` under `[web]` in `ic705.toml`) and browse to the address it prints.
+There is no password: anyone on that network can load presets and switch the
+scope, so do that only on a network you trust. A firewall on this machine must
+let port 7050 in. To open the page by a name instead of an address, list the
+name under `names` in `[web]`.
 
 `http://127.0.0.1:7050/?demo` draws made-up signals on the scope, to see what
 it looks like on a quiet band.

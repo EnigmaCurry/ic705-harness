@@ -720,6 +720,27 @@ class WebPage(unittest.TestCase):
         self.assertEqual(self.get("/api/preset/restore", headers={"X-Rig": "1"},
                                   data=json.dumps({"name": "../ic705"}).encode())[0], 404)
 
+    def test_page_opens_from_the_network(self):
+        # 127.0.0.2 stands in for this machine's address on its network
+        server = web.ThreadingHTTPServer(("0.0.0.0", 0), web.Handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            self.base = f"http://127.0.0.2:{port}"
+            self.assertEqual(self.get("/")[0], 200)
+            on = json.dumps({"on": False}).encode()
+            self.assertEqual(self.get("/api/scope", headers={"X-Rig": "1"}, data=on)[0], 200)
+            self.assertEqual(self.get("/api/scope", data=on)[0], 403)
+            for name in ("evil.example", f"evil.example:{port}", "10.0.0.9", ""):
+                self.assertEqual(self.get("/", headers={"Host": name})[0], 403, name)
+            self.rig.cfg["web"] = {"names": ["Shack.lan"]}
+            self.assertEqual(self.get("/", headers={"Host": f"shack.lan:{port}"})[0], 200)
+            self.assertEqual(self.get("/", headers={"Host": "evil.example"})[0], 403)
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_scope_switch(self):
         self.state(lambda s: s.get("link") == "online")
         self.assertEqual(self.get("/api/scope", headers={"X-Rig": "1"}, data=json.dumps({"on": True}).encode())[0], 200)

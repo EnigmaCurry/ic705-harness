@@ -12,6 +12,10 @@ max_power_pct = 10
 max_seconds = 30
 max_swr = 3.0
 
+# [web]                       # the rig page, web.py
+# host = "0.0.0.0"            # open it to your network (no password); default: this machine only
+# names = ["shack.lan"]       # names it may be opened by, besides this machine's addresses
+
 # [cw]
 # roger_seconds = 2.0         # how long the dah of a proper Roger is held
 

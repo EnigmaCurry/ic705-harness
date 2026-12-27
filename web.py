@@ -13,6 +13,7 @@ import argparse
 import json
 import queue
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -267,10 +268,14 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def local(self):
-        """Only a page served from this machine may talk to us: another web
-        site open in the same browser must not be able to drive the radio."""
-        host = self.headers.get("Host", "").rsplit(":", 1)[0].strip("[]")
-        return host in ("127.0.0.1", "localhost", "::1")
+        """Only a page we served may talk to us: another web site open in the
+        same browser must not be able to drive the radio. Such a site can point
+        its own name at us, but the browser then sends that name; so we answer
+        only to this machine, to the very address the request came in on, and
+        to the names in ic705.toml ([web] names)."""
+        host = self.headers.get("Host", "").rsplit(":", 1)[0].strip("[]").lower()
+        return (host in ("127.0.0.1", "localhost", "::1") or host == self.connection.getsockname()[0]
+                or host in [n.lower() for n in self.rig.cfg.get("web", {}).get("names", [])])
 
     def send(self, code, body, kind="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -332,18 +337,33 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {"error": "not found"})
 
 
+def lan_address():
+    """This machine's address on its network (nothing is sent to find it)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return "this machine's address"
+
+
 def main(argv=None):
+    cfg = ic705.load_config()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--host", default="127.0.0.1", help="address to listen on (default: this machine only)")
+    p.add_argument("--host", default=cfg.get("web", {}).get("host", "127.0.0.1"),
+                   help="address to listen on; 0.0.0.0 opens the page to your network (default: host in [web] of ic705.toml, or this machine only)")
     p.add_argument("--port", type=int, default=7050)
     p.add_argument("--serial", help="serial port (default: found by USB name)")
     args = p.parse_args(argv)
-    rig = Rig(ic705.load_config(), args.serial)
+    rig = Rig(cfg, args.serial)
     Handler.rig = rig
     threading.Thread(target=rig.run, daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
-    print(f"IC-705 rig page: http://{args.host}:{args.port}  (Ctrl-C to stop)")
+    open_to_all = args.host in ("0.0.0.0", "")
+    print(f"IC-705 rig page: http://{'127.0.0.1' if open_to_all else args.host}:{args.port}  (Ctrl-C to stop)", flush=True)
+    if open_to_all:
+        print(f"From your network: http://{lan_address()}:{args.port}  (no password: anyone there can load presets)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
