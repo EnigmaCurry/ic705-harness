@@ -1929,6 +1929,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Started in the background by a shell script, a program is told to ignore SIGINT. It is
+    # what stops a transmission here, so it must work however we were started.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         main()
     except NoRadio as e:

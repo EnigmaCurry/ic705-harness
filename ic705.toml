@@ -9,11 +9,12 @@ callsign = "AI7XP"            # fills {call} in keyer texts and presets
 
 [tx]
 max_power_pct = 10
-max_seconds = 30
+max_seconds = 60
 max_swr = 3.0
 
 # [web]                       # the rig page, web.py
 # host = "0.0.0.0"            # open it to your network (no password); default: this machine only
+# transmit = true             # the page may send CW, and change power, mic, VOX, break-in
 # names = ["shack.lan"]       # names it may be opened by, besides this machine's addresses
 
 # [cw]

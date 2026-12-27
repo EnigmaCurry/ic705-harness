@@ -185,17 +185,29 @@ What the page can change:
   `ic705.py preset restore NAME`. Click the result line to see what it did; it
   opens by itself only when the restore failed.
 
-It cannot transmit. Power, mic, compressor, VOX and break-in are shown but
-cannot be changed from it, because they decide whether or how strongly the
-radio transmits; and no setting changes while the radio is transmitting. What
-it may set is the list `SETTABLE` in `web.py`. It listens on this machine only, and refuses requests
+**Transmitting** is off unless the server is started with `--transmit` (or
+`transmit = true` under `[web]` in `ic705.toml`). Without it the page cannot
+transmit, and power, mic, compressor, VOX and break-in are shown but locked.
+With it:
+
+- A box under the keyer memories sends CW: type the text, or tap a memory's
+  label (M1) to put its text there, then press TRANSMIT and CONFIRM. TONE
+  sounds it on the radio without transmitting. While it sends, that button and
+  the ON AIR lamp are STOP.
+- It is sent by `ic705.py cw TEXT --tx`, so the `[tx]` limits, the SWR stop and
+  the watchdog apply, and one transmission goes at a time.
+- The locked settings open. Raising the power and switching VOX on ask first.
+  The power set there is the radio's own; CW sent from the page is still held
+  to `max_power_pct`.
+
+No setting changes while the radio is transmitting. It listens on this machine only, and refuses requests
 that do not come from its own page, so another web site open in the same
 browser cannot drive the radio.
 
 To open it from a phone or another computer, run `./web.py --host 0.0.0.0` (or
 set `host` under `[web]` in `ic705.toml`) and browse to the address it prints.
-There is no password: anyone on that network can tune the radio, change its
-receive settings and load presets, so do that only on a network you trust. A firewall on this machine must
+There is no password: anyone on that network can operate the radio, and with
+`--transmit` send under your call sign, so do that only on a network you trust. A firewall on this machine must
 let port 7050 in. To open the page by a name instead of an address, list the
 name under `names` in `[web]`.
 

@@ -29,9 +29,11 @@ operate the radio with them (`--json`, exit statuses). Python standard library o
 ## Working on the code
 
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command
-  line, `web.py` and `rig.html` are the live rig page (it must never gain a
-  way to transmit, nor to set what decides whether or how strongly the radio
-  transmits: see `SETTABLE`). `matrix.py` is the Matrix bridge: it transmits only by
+  line, `web.py` and `rig.html` are the live rig page (it transmits
+  only by running `ic705.py cw ... --tx`, never by its own CI-V, and only when
+  started with `--transmit`; what decides whether or how strongly the radio
+  transmits is in `SETTABLE_TX`, open only then). Do not press its TRANSMIT, or
+  call `/api/cw` on the real radio, unless the user asked for that transmission. `matrix.py` is the Matrix bridge: it transmits only by
   running `ic705.py cw ... --tx`, never by its own CI-V, and only for
   `operators`. Do not set `transmit = true`, or send `!tx` in its room,
   unless the user asked for that transmission. `agent.py` is the room's assistant on an OpenAI-compatible

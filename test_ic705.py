@@ -408,6 +408,23 @@ class Harness(unittest.TestCase):
         self.assertFalse(self.fake.transmitting)
         self.assertEqual(self.fake.store["1647"], b"\x01")   # put back
 
+    def test_interrupt_stops_cw_even_if_started_ignoring_it(self):
+        import subprocess
+        # a shell script starts a program in the background with SIGINT ignored, and what that starts inherits it
+        p = subprocess.Popen([sys.executable, ic705.__file__, "cw", "CQ CQ CQ CQ CQ DE TEST TEST TEST", "--tx"], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))
+        end = time.monotonic() + 10
+        while not self.fake.transmitting and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertTrue(self.fake.transmitting)
+        asked = time.monotonic()
+        p.send_signal(signal.SIGINT)
+        p.communicate(timeout=8)
+        self.assertLess(time.monotonic() - asked, 3)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertFalse(self.fake.transmitting)
+        self.assertEqual(self.fake.store["140a"], civ.bcd(255, 2))
+
     def test_cw_tx_caps_power_and_ends_in_receive(self):
         out, err = self.run_cli("cw", "TEST", "--tx", "--wpm", "40")
         self.assertIsNone(err, out)
@@ -759,6 +776,52 @@ class WebPage(unittest.TestCase):
         self.assertEqual({k: v for k, v in self.fake.store.items() if k[:4] in ("140a", "1647")},
                          {k: v for k, v in before.items() if k[:4] in ("140a", "1647")})
         self.assertEqual((self.fake.keyed, self.fake.tx_log), ([], []))
+
+    def test_page_sends_cw_only_when_allowed_and_within_the_limits(self):
+        def act(path, **body):
+            return self.get(path, headers={"X-Rig": "1"}, data=json.dumps(body).encode())[0]
+        self.state(lambda s: s.get("link") == "online" and "keyer" in s)
+        self.assertFalse(json.loads(self.get("/api/info")[1])["transmit"])
+        self.assertEqual(act("/api/cw", text="CQ", how="tx"), 403)              # off unless switched on
+        self.assertEqual(act("/api/cw", text="CQ", how="sidetone"), 403)
+        self.rig.transmit = True
+        self.assertEqual(self.get("/api/cw", data=json.dumps({"text": "CQ", "how": "tx"}).encode())[0], 403)     # no X-Rig header
+        for text, how in (("", "tx"), ("CQ", "ptt"), ("CQ", None), (5, "tx"), ("E" * 301, "tx")):
+            self.assertEqual(act("/api/cw", text=text, how=how), 400)
+        self.assertEqual((self.fake.keyed, self.fake.tx_log), ([], []))
+        self.assertEqual(act("/api/cw", text="cq de  test", how="tx"), 200)
+        self.assertEqual(act("/api/cw", text="AGAIN", how="tx"), 409)           # one at a time
+        s = self.state(lambda s: s["sending"] and not s["sending"]["running"])["sending"]
+        self.assertTrue(s["ok"], s["output"])
+        self.assertEqual("".join(self.fake.keyed), "CQ DE TEST")
+        self.assertLessEqual(max(power for _, _, power in self.fake.tx_log), 26)      # capped at 10%
+        self.assertEqual(self.fake.store["140a"], civ.bcd(255, 2))                  # and put back
+        self.assertFalse(self.fake.transmitting)
+        # text that looks like an option is text, and what cw will not send is not sent
+        self.state(lambda s: s["link"] == "online")
+        self.fake.keyed.clear()
+        self.assertEqual(act("/api/cw", text="--dry-run ~", how="tx"), 200)
+        s = self.state(lambda s: s["sending"]["n"] == 2 and not s["sending"]["running"])["sending"]
+        self.assertFalse(s["ok"])
+        self.assertIn("Cannot send", s["output"])
+        self.assertEqual(self.fake.keyed, [])
+        # stop
+        self.state(lambda s: s["link"] == "online")
+        self.assertEqual(act("/api/cw", text="CQ CQ CQ CQ DE TEST TEST TEST", how="tx"), 200)
+        end = time.monotonic() + 8
+        while not self.fake.keyed and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertTrue(self.fake.transmitting)
+        self.assertEqual(act("/api/cw/stop"), 200)
+        s = self.state(lambda s: s["sending"]["n"] == 3 and not s["sending"]["running"])["sending"]
+        self.assertFalse(s["ok"])
+        self.assertFalse(self.fake.transmitting)
+        self.assertEqual(self.fake.store["140a"], civ.bcd(255, 2))
+        # the transmit settings are open too now
+        self.state(lambda s: s["link"] == "online")
+        self.assertEqual(act("/api/set", kind="level", name="power", value=100), 200)
+        self.state(lambda s: s["levels"]["power"] == 100)
+        self.assertEqual(act("/api/set", kind="radio", name="ptt", value=1), 403)
 
     def test_page_can_be_installed_as_an_app(self):
         self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])

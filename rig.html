@@ -197,6 +197,22 @@
     font-size: .9rem; color: #170700; background: var(--amber); border-radius: .4rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 5; }
   #toast.show { opacity: 1; }
 
+  /* sending CW */
+  .compose { display: none; flex: none; gap: .4rem; }
+  .can-tx .compose { display: flex; }
+  .compose input { flex: 1; min-width: 0; font: inherit; font-size: max(16px, 1rem); text-transform: uppercase; padding: .3rem .6rem; color: var(--amber);
+    background: var(--glass); border: 1px solid var(--edge); border-radius: .35rem; }
+  .compose button { flex: none; padding: .5rem .6rem; letter-spacing: .06em; }
+  .btn.tx { color: #ff9a92; background: #240d0b; border-color: #6a2622; }
+  .btn.tx.arm, .btn.tx.stop { color: #fff; background: var(--red); border-color: #ff8a82; }
+  #sent { flex: none; display: none; font-size: .8rem; line-height: 1.3; max-height: 2.6em; overflow: hidden; color: var(--green); overflow-wrap: anywhere; }
+  #sent.bad { color: var(--red); } .can-tx #sent:not(:empty) { display: block; }
+  .can-tx .mem b.pick { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+  .onair.tx { cursor: pointer; }
+  button.onair { font-family: inherit; cursor: default; }
+  #askbtns { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: 1rem; }
+  #asktext { font-size: .95rem; line-height: 1.5; }
+
   /* scope */
   .switch { cursor: pointer; display: inline-flex; align-items: center; gap: .5rem; padding: .3rem .8rem;
     border-radius: .3rem; border: 1px solid var(--edge); background: #0d1114; color: var(--dim); font: inherit;
@@ -264,7 +280,7 @@
     <div class="stat full"><span class="label">Supply</span><b id="supply">—</b></div>
     <div class="stat"><span class="label">UTC</span><b id="utc">—</b></div>
     <div class="stat full"><span class="label">Radio clock</span><b id="rclock">—</b></div>
-    <div class="onair" id="onair">STANDBY</div>
+    <button class="onair" id="onair">STANDBY</button>
   </section>
 
   <section class="panel main">
@@ -324,6 +340,9 @@
   <section class="panel deck keyer">
     <div class="head"><span class="label">Keyer memories</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
     <div class="paged fill" id="keyerbody"><div id="keyer"></div><dl class="facts" id="facts"></dl></div>
+    <div id="sent" role="status"></div>
+    <form class="compose" id="compose"><input id="cwtext" maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CW TO SEND" aria-label="CW to send">
+      <button type="button" class="btn" id="tone" title="sound it on the radio without transmitting">TONE</button><button class="btn tx" id="send">TRANSMIT</button></form>
   </section>
 
   <nav class="tabs compact" role="tablist" id="tabs"></nav>
@@ -338,6 +357,7 @@
   <form method="dialog"><label class="label" for="mhz">Frequency in MHz</label>
     <input id="mhz" inputmode="decimal" autocomplete="off" placeholder="144.025"><button class="choice">TUNE</button></form>
 </dialog>
+<dialog id="ask"><div id="asktext"></div><div id="askbtns"><button class="choice" id="askno">CANCEL</button><button class="choice" id="askyes">YES</button></div></dialog>
 <div id="toast" role="status"></div>
 
 <script>
@@ -442,7 +462,12 @@ $("mode").onclick = $("fil").onclick = () => {
   choices("datalist", [[0, "OFF"], [1, "ON"]], +!!last.data, v => set("radio", "data", v));
   $("modes").showModal();
 };
-for (const d of [$("modes"), $("tune")]) d.addEventListener("click", e => {      // a tap outside closes it
+let onYes = null, onNo = null;
+function ask(text, yes, no) { $("asktext").textContent = text; onYes = yes; onNo = no; if (!$("ask").open) $("ask").showModal(); }
+$("askyes").onclick = () => { onNo = null; $("ask").close(); onYes(); };
+$("askno").onclick = () => $("ask").close();
+$("ask").onclose = () => { if (onNo) onNo(); onNo = null; };
+for (const d of [$("modes"), $("tune"), $("ask")]) d.addEventListener("click", e => {      // a tap outside closes it
   const r = d.getBoundingClientRect();
   if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) { $("mhz").value = ""; d.close(); }
 });
@@ -470,10 +495,10 @@ function bar(id, frac, text) { $("b-" + id).style.width = (100 * Math.max(0, Mat
 // ---- knobs and lamps ----
 const KNOBS = [["af", "AF"], ["rf", "RF"], ["sql", "SQL"], ["power", "PWR"], ["mic", "MIC"], ["key-speed", "KEY"], ["cw-pitch", "PITCH"],
   ["bk-delay", "BK DLY"], ["nr-level", "NR"], ["nb-level", "NB"], ["pbt-inner", "PBT 1"], ["pbt-outer", "PBT 2"], ["monitor-level", "MONI"], ["comp-level", "COMP"]];
-const FIXED = "read only: it affects transmitting. Set it on the radio.";
-const TURNS = ["af", "rf", "sql", "nr-level", "nb-level", "pbt-inner", "pbt-outer", "cw-pitch", "key-speed", "bk-delay", "monitor-level"];
-$("knobs").innerHTML = KNOBS.map(([id, label]) => `<div class="knob ${TURNS.includes(id) ? "ctl" : "fixed"}" data-id="${id}" ${TURNS.includes(id)
-  ? `tabindex="0" role="slider" aria-label="${label}" aria-valuemin="0" aria-valuemax="255" title="drag up or down, or use the wheel${id.startsWith("pbt") ? "; double-click to centre" : ""}"` : `title="${FIXED}"`}><svg viewBox="0 0 60 60">
+const FIXED = "Transmit settings are locked: the server runs without --transmit.";
+const TX_LEVELS = ["power", "mic", "comp-level"], TX_FUNCS = ["comp", "vox", "break-in"];
+$("knobs").innerHTML = KNOBS.map(([id, label]) => `<div class="knob ctl${TX_LEVELS.includes(id) ? " fixed" : ""}" data-id="${id}" tabindex="0" role="slider"
+  aria-label="${label}" aria-valuemin="0" aria-valuemax="255" title="drag up or down, or use the wheel${id.startsWith("pbt") ? "; double-click to centre" : ""}"><svg viewBox="0 0 60 60">
   <circle cx="30" cy="30" r="26" fill="none" stroke="#0a0d0f" stroke-width="4"/>
   <path id="ka-${id}" d="" fill="none" stroke="#ffb43a" stroke-width="3" stroke-linecap="round"/>
   <circle cx="30" cy="30" r="19" fill="url(#kg)" stroke="#0b0d0f"/>
@@ -490,30 +515,40 @@ function knob(id, raw) {
 }
 document.querySelectorAll(".knob.ctl").forEach(el => {
   const id = el.dataset.id, now = () => shown("level:" + id, (last.levels || {})[id]);
-  const turn = raw => { if (now() == null) return; raw = Math.max(0, Math.min(255, Math.round(raw))); if (raw !== now()) { set("level", id, raw); knob(id, raw); } };
-  let from = null;
-  el.onpointerdown = e => { if (e.button || now() == null) return; el.setPointerCapture(e.pointerId); from = {y: e.clientY, x: e.clientX, raw: now()}; el.classList.add("turning"); };
+  const turn = raw => { if (now() == null) return; raw = Math.max(0, Math.min(255, Math.round(raw)));
+    if (raw === now()) return;
+    if (id !== "power" || raw <= last.levels.power) { clearTimeout(raising); set("level", id, raw); knob(id, raw); return; }
+    wanted["level:power"] = {value: raw, until: Infinity}; knob(id, raw);       // more power: ask first, once it has stopped turning
+    clearTimeout(raising); raising = setTimeout(function settle() {
+      if (from) { raising = setTimeout(settle, 300); return; }
+      const pc = v => Math.round(v * 100 / 255) + "%";
+      ask(`Raise the radio's transmit power from ${pc(last.levels.power)} to ${pc(raw)}? CW sent from this page stays within the harness's own limit.`,
+          () => set("level", "power", raw), () => { delete wanted["level:power"]; knob("power", last.levels.power); });
+    }, 600);
+  };
+  let from = null, raising = null;
+  const fixed = () => el.classList.contains("fixed");
+  el.onpointerdown = e => { if (fixed()) return toast(FIXED); if (e.button || now() == null) return; el.setPointerCapture(e.pointerId); from = {y: e.clientY, x: e.clientX, raw: now()}; el.classList.add("turning"); };
   el.onpointermove = e => { if (from) turn(from.raw + (from.y - e.clientY + (e.clientX - from.x)) * 255 / 200); };       // 200 px: the whole range
   el.onpointerup = el.onpointercancel = el.onlostpointercapture = () => { from = null; el.classList.remove("turning"); };
   if (id.startsWith("pbt")) el.ondblclick = () => turn(128);
-  onWheel(el, dir => turn(now() + dir * 5));
+  onWheel(el, dir => { if (!fixed()) turn(now() + dir * 5); });
   el.onkeydown = e => {
     const to = {ArrowUp: now() + 3, ArrowRight: now() + 3, ArrowDown: now() - 3, ArrowLeft: now() - 3, PageUp: now() + 26, PageDown: now() - 26, Home: 0, End: 255}[e.key];
-    if (to !== undefined) { e.preventDefault(); turn(to); }
+    if (to !== undefined) { e.preventDefault(); if (!fixed()) turn(to); }
   };
 });
 const LAMPS = [["preamp", "P.AMP"], ["att", "ATT"], ["agc", "AGC"], ["nb", "NB"], ["nr", "NR"], ["auto-notch", "A.NOTCH"], ["manual-notch", "M.NOTCH"],
   ["comp", "COMP"], ["vox", "VOX"], ["break-in", "BK-IN"], ["monitor", "MONI"], ["dial-lock", "LOCK"]];
-$("lamps").innerHTML = LAMPS.map(([id, label]) => ["comp", "vox", "break-in"].includes(id)
-  ? `<span class="lamp fixed" id="l-${id}" title="${FIXED}"><i class="led"></i>${label}<em></em></span>`
-  : `<button class="lamp ctl" id="l-${id}"><i class="led"></i>${label}<em></em></button>`).join("");
+$("lamps").innerHTML = LAMPS.map(([id, label]) => `<button class="lamp ctl${TX_FUNCS.includes(id) ? " fixed" : ""}" id="l-${id}"><i class="led"></i>${label}<em></em></button>`).join("");
 document.querySelectorAll(".lampgrid .ctl").forEach(el => el.onclick = () => {
   const id = el.id.slice(2), f = last.funcs || {};
+  if (el.classList.contains("fixed")) return toast(FIXED);
   if (id === "att") return last.att != null && set("radio", "att", shown("radio:att", last.att) ? 0 : 0x20);
   const now = shown("func:" + id, f[id]); if (now == null) return;
-  const top = id === "preamp" ? (last.freq_hz > 60e6 ? 1 : 2) : 1;         // above 6 m there is one preamp
-  set("func", id, id === "agc" ? now % 3 + 1 : now >= top ? 0 : now + 1);
-  drawLamps(last);
+  const top = id === "preamp" ? (last.freq_hz > 60e6 ? 1 : 2) : id === "break-in" ? 2 : 1;         // above 6 m there is one preamp
+  const go = () => { set("func", id, id === "agc" ? now % 3 + 1 : now >= top ? 0 : now + 1); drawLamps(last); };
+  if (id === "vox" && !now) ask("Switch VOX on? In voice modes any sound at the radio's microphone will then transmit.", go); else go();
 });
 function lamp(id, on, note = "", color = "") {
   const el = $("l-" + id); el.classList.toggle("lit", !!on);
@@ -614,6 +649,51 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.datas
 let firstTab = null; try { firstTab = localStorage.getItem("rig-tab"); } catch (e) { /* the scope, then */ }
 showTab(TABS.some(([id]) => id === firstTab) ? firstTab : "scope");
 
+// ---- sending CW (only if the server allows it; it runs `ic705.py cw`, with that command's limits) ----
+let canSend = false, sending = false, sentSeen = null, sendArmed = null;
+function unlock(on) {
+  canSend = !!on; document.body.classList.toggle("can-tx", canSend);
+  for (const id of TX_LEVELS) document.querySelector(`.knob[data-id=${id}]`).classList.toggle("fixed", !canSend);
+  for (const id of TX_FUNCS) $("l-" + id).classList.toggle("fixed", !canSend);
+  turnPages();
+}
+function disarm() { clearTimeout(sendArmed); sendArmed = null; $("send").classList.remove("arm"); if (!sending) $("send").textContent = "TRANSMIT"; }
+const stopSending = () => post("/api/cw/stop", {}).catch(() => toast("STOP DID NOT REACH THE SERVER. Stop at the radio."));
+function send(how) {
+  const text = $("cwtext").value.trim(); if (!text) return $("cwtext").focus();
+  post("/api/cw", {text, how}).then(async r => { if (!r.ok) toast("NOT sent: " + (await r.json()).error); }).catch(() => toast("No answer from the server: it may not have been sent."));
+}
+$("compose").onsubmit = e => {           // the first press arms, the second sends; while sending, it stops
+  e.preventDefault();
+  if (sending) return stopSending();
+  if (!$("cwtext").value.trim()) return $("cwtext").focus();
+  if (sendArmed) { disarm(); return send("tx"); }
+  if (!/^CW/.test(last.mode || "")) return toast(`The radio is in ${last.mode || "?"}: set CW first.`);
+  $("send").classList.add("arm"); $("send").textContent = "CONFIRM"; sendArmed = setTimeout(disarm, 4000);
+};
+$("cwtext").oninput = disarm;            // what is confirmed is what was armed
+$("tone").onclick = () => { disarm(); if (!sending) send("sidetone"); };
+$("onair").onclick = () => { if (sending) stopSending(); };
+$("keyer").onclick = e => {              // a memory's label puts its text in the box
+  const b = e.target.closest("b.pick"); if (!b || !canSend) return;
+  $("cwtext").value = b.nextElementSibling.textContent; disarm();
+};
+function showSending(s) {
+  const job = s.sending; sending = !!(job && job.running);
+  $("send").classList.toggle("stop", sending); $("cwtext").disabled = $("tone").disabled = sending;
+  if (sending) $("send").textContent = "STOP"; else if (!sendArmed) $("send").textContent = "TRANSMIT";
+  const now = job ? job.n + ":" + job.running : "none"; if (now === sentSeen) return;
+  const first = sentSeen === null; sentSeen = now;
+  if (!job) return;
+  const tx = job.how === "tx", why = job.output.split("\n").filter(Boolean).pop() || "";
+  $("sent").classList.toggle("bad", job.ok === false);
+  $("sent").textContent = job.running ? `${tx ? "SENDING" : "SIDETONE"}: ${job.text}` : job.ok ? `${tx ? "Sent" : "Sounded, not transmitted"}: ${job.text}`
+    : job.code === 4 ? "CHECK THE RADIO NOW: it may still be transmitting." : job.stop ? `Stopped: ${job.text}` : `NOT sent: ${why}`;
+  if (!first && job.ok === false) toast($("sent").textContent);
+  if (!first && job.ok && tx && $("cwtext").value.trim().split(/\s+/).join(" ") === job.text) $("cwtext").value = "";
+  turnPages();
+}
+
 // ---- presets ----
 let armed = null, armTimer = null, jobRunning = false;
 function drawPresets(list) {
@@ -622,7 +702,7 @@ function drawPresets(list) {
     <p>${esc(p.summary)} · saved ${esc(p.saved.slice(0, 16).replace("T", " "))}${p.memories ? " · " + p.memories + " memory channels" : ""}<br>${esc(p.note)}</p></div>`).join("")
     || `<p class="label" style="white-space:normal">no presets yet: ./ic705.py preset save NAME</p>`;
   turnPages();
-  document.querySelectorAll(".btn").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#presets .btn").forEach(b => b.onclick = () => {
     if (armed !== b) {              // first press arms, second press loads
       if (armed) { armed.classList.remove("arm"); armed.textContent = "LOAD"; }
       armed = b; b.classList.add("arm"); b.textContent = "CONFIRM";
@@ -636,7 +716,7 @@ function drawPresets(list) {
 let jobSeen = "", keyerSeen = "";
 function showJob(job) {
   const el = $("job"); if (!job) { el.style.display = "none"; jobSeen = ""; return; }
-  document.querySelectorAll(".btn").forEach(b => b.disabled = job.running);
+  document.querySelectorAll("#presets .btn").forEach(b => b.disabled = job.running);
   const now = JSON.stringify(job); if (now === jobSeen) return;   // leave it as the user opened or closed it
   jobSeen = now;
   el.style.display = "block"; el.classList.toggle("bad", job.ok === false);
@@ -664,9 +744,10 @@ function render(s) {
   const online = s.link === "online", [text, led] = LINK[s.link] || [s.link, ""];
   $("link").textContent = text; $("linkled").className = "led " + led;
   document.body.classList.toggle("offline", !online && s.link !== "busy");
-  showJob(s.job);
+  showJob(s.job); showSending(s);
   if (s.freq_hz == null) { showFreq(null); return; }
-  const onair = $("onair"); onair.className = "onair " + (online ? (s.tx ? "tx" : "rx") : ""); onair.textContent = !online ? "STANDBY" : s.tx ? "ON AIR" : "RECEIVE";
+  const onair = $("onair"); const cw = sending && s.sending.how === "tx";      // (the radio itself cannot be asked meanwhile)
+  onair.className = "onair " + (cw || online && s.tx ? "tx" : online ? "rx" : ""); onair.textContent = cw ? "■ STOP" : !online ? (sending ? "SIDETONE" : "STANDBY") : s.tx ? "ON AIR" : "RECEIVE";
   if (refusals != null && s.refused && s.refused.n !== refusals) { for (const k in wanted) delete wanted[k]; toast(s.refused.text); }
   refusals = s.refused ? s.refused.n : 0;
   last = s;
@@ -693,7 +774,7 @@ function render(s) {
   drawLamps(s);
   if (s.keyer && JSON.stringify(s.keyer) !== keyerSeen) {      // redrawing would drop what is selected there
     keyerSeen = JSON.stringify(s.keyer);
-    $("keyer").innerHTML = s.keyer.map((t, i) => `<div class="mem"><b>M${i + 1}</b><span>${esc(t)}</span></div>`).join("");
+    $("keyer").innerHTML = s.keyer.map((t, i) => `<div class="mem"><b class="pick" title="put it in the box">M${i + 1}</b><span>${esc(t)}</span></div>`).join("");
   }
   scopeOn = !!(s.scope && s.scope.on);
   $("scopebtn").classList.toggle("on", scopeOn); $("scopeled").className = "led" + (scopeOn ? " on" : "");
@@ -714,7 +795,7 @@ function drawFacts() {
   turnPages();
 }
 function loadInfo() {
-  fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; facts.tx = info.tx_limits; drawPresets(info.presets); drawFacts(); }).catch(() => {});
+  fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; facts.tx = info.tx_limits; unlock(info.transmit); drawPresets(info.presets); drawFacts(); }).catch(() => {});
 }
 setInterval(() => { $("utc").textContent = new Date().toISOString().slice(11, 19); }, 250);
 loadInfo(); showFreq(null);

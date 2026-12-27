@@ -7,14 +7,20 @@ free, so ./ic705.py commands work while the page is open.
 
 Besides watching, the page can tune, change the mode and the receive settings
 named in SETTABLE below, switch the radio's spectrum scope on, and restore a
-preset. It cannot transmit, nor change what decides whether or how strongly
-the radio transmits, and it changes no setting while the radio is transmitting.
+preset. It changes no setting while the radio is transmitting.
+
+With --transmit (or `transmit = true` under [web] in ic705.toml) it can also
+send CW, and set what is in SETTABLE_TX. It sends only by running
+`ic705.py cw TEXT --tx`, so the [tx] limits, the SWR stop and the watchdog all
+apply; it has no way of its own to key the radio.
 """
 
 import argparse
 import json
+import os
 import queue
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -35,8 +41,7 @@ APP_FILES = {               # what makes the page installable as an app
     "/icon-192.png": "image/png",
     "/icon-512.png": "image/png",
 }
-# What the page may set, and to what. Left out on purpose, because they decide
-# whether or how strongly the radio transmits: power, mic, comp, VOX, break-in.
+# What the page may set, and to what.
 SETTABLE = {
     "level": {n: range(256) for n in ("af", "rf", "sql", "nr-level", "nb-level", "pbt-inner", "pbt-outer", "cw-pitch",
                                       "key-speed", "bk-delay", "monitor-level")},
@@ -45,6 +50,11 @@ SETTABLE = {
     "radio": {"freq": range(30_000, 470_000_001), "mode": tuple(civ.MODE_CODES), "filter": range(1, 4), "data": range(2),
               "att": (0x00, 0x20)},
 }
+# The same, but only with --transmit: these decide whether or how strongly the radio transmits.
+SETTABLE_TX = {
+    "level": {n: range(256) for n in ("power", "mic", "comp-level")},
+    "func": {"comp": range(2), "vox": range(2), "break-in": range(3)},
+}
 BREAK_IN = {0: "OFF", 1: "SEMI", 2: "FULL"}
 AGC = {1: "FAST", 2: "MID", 3: "SLOW"}
 
@@ -52,8 +62,11 @@ AGC = {1: "FAST", 2: "MID", 3: "SLOW"}
 class Rig:
     """The poller and the state it publishes."""
 
-    def __init__(self, cfg, port_path=None):
+    def __init__(self, cfg, port_path=None, transmit=None):
         self.cfg = cfg
+        self.transmit = bool(cfg.get("web", {}).get("transmit") if transmit is None else transmit)
+        self.sending = None            # the running or last CW the page sent
+        self.sender = None             # its `ic705.py cw` process, while it runs
         self.port_path = port_path
         self.state = {"link": "starting", "job": None}
         self.version = 0
@@ -76,7 +89,7 @@ class Rig:
 
     def publish(self, **changes):
         with self.cond:
-            self.state = {**self.state, **changes, "job": self.job, "refused": self.refused, "t": time.time()}
+            self.state = {**self.state, **changes, "job": self.job, "refused": self.refused, "sending": self.sending, "t": time.time()}
             self.version += 1
             self.cond.notify_all()
 
@@ -289,9 +302,52 @@ class Rig:
                 time.sleep(1)
 
     def stop(self):
-        """Leave the radio as we found it."""
+        """Leave the radio as we found it, and not transmitting."""
+        sender = self.sender
+        if sender and sender.poll() is None:
+            self.stop_sending()
+            try:
+                sender.wait(10)
+            except subprocess.TimeoutExpired:
+                pass                    # its own watchdog unkeys the radio
         if self.radio and self.scope_on and self.radio.port.acquire(2):
             self.set_scope(False)
+
+    # -- sending CW ----------------------------------------------------------
+
+    def send_cw(self, text, how):
+        """Run `ic705.py cw TEXT --tx` (or --sidetone) as its own process, one
+        at a time. It holds the radio until it is done."""
+        with self.cond:
+            if self.sending and self.sending["running"]:
+                return False
+            n = (self.sending or {"n": 0})["n"] + 1
+            self.sending = {"n": n, "text": text, "how": how, "running": True, "ok": None, "output": ""}
+        env = {**os.environ, **({"IC705_PORT": self.port_path} if self.port_path else {})}
+
+        def work():
+            try:
+                # a session of its own: Ctrl-C here must not interrupt it while it unkeys the radio
+                self.sender = subprocess.Popen([sys.executable, str(HERE / "ic705.py"), "cw", f"--{how}", "--", text], env=env,
+                                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+                if self.sending.get("stop"):
+                    self.stop_sending()
+                out = self.sender.communicate()[0].strip()
+                code = self.sender.returncode
+            except OSError as e:
+                out, code = str(e), 1
+            self.sending = {**self.sending, "running": False, "ok": code == 0, "code": code, "output": out[-2000:]}
+            self.slow_at = 0.0
+            self.publish()
+        self.publish()
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
+    def stop_sending(self):
+        if self.sending and self.sending["running"]:
+            self.sending["stop"] = True         # in case its process is only now being started
+            if self.sender and self.sender.poll() is None:
+                self.sender.send_signal(signal.SIGINT)      # ic705.py unkeys and restores power on the way out
 
     # -- presets -------------------------------------------------------------
 
@@ -359,7 +415,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, (HERE / "pwa" / self.path[1:]).read_bytes(), APP_FILES[self.path])
         if self.path == "/api/info":
             cfg = self.rig.cfg
-            return self.send(200, {"callsign": ic705.callsign(cfg), "tx_limits": cfg["tx"],
+            return self.send(200, {"callsign": ic705.callsign(cfg), "tx_limits": cfg["tx"], "transmit": self.rig.transmit,
                                    "presets": self.rig.presets()})
         if self.path == "/api/state":
             return self.send(200, self.rig.state)
@@ -395,7 +451,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         if self.path == "/api/set":
             kind, name, value = (body.get(k) if isinstance(body, dict) else None for k in ("kind", "name", "value"))
-            allowed = SETTABLE.get(kind, {}).get(name) if isinstance(kind, str) and isinstance(name, str) else None
+            allowed = None
+            if isinstance(kind, str) and isinstance(name, str):
+                allowed = SETTABLE.get(kind, {}).get(name)
+                if allowed is None and self.rig.transmit:
+                    allowed = SETTABLE_TX.get(kind, {}).get(name)
             if allowed is None:
                 return self.send(403, {"error": "the page cannot change that"})
             if type(value) not in (int, str) or value not in allowed:
@@ -403,6 +463,20 @@ class Handler(BaseHTTPRequestHandler):
             if self.rig.state["link"] not in ("online", "busy"):
                 return self.send(409, {"error": "the radio is not there"})
             self.rig.wish(kind, name, value)
+            return self.send(200, {"ok": True})
+        if self.path == "/api/cw":
+            text, how = (body.get(k) if isinstance(body, dict) else None for k in ("text", "how"))
+            if not self.rig.transmit:
+                return self.send(403, {"error": "transmitting from the page is switched off (web.py --transmit)"})
+            if how not in ("tx", "sidetone") or not isinstance(text, str) or not text.strip() or len(text) > 300:
+                return self.send(400, {"error": "nothing to send, or too long"})
+            if self.rig.state["link"] != "online":
+                return self.send(409, {"error": "the radio is busy or not there"})
+            if not self.rig.send_cw(" ".join(text.split()), how):
+                return self.send(409, {"error": "still sending"})
+            return self.send(200, {"ok": True})
+        if self.path == "/api/cw/stop":
+            self.rig.stop_sending()
             return self.send(200, {"ok": True})
         if self.path == "/api/preset/restore":
             name = str(body.get("name", ""))
@@ -431,8 +505,10 @@ def main(argv=None):
                    help="address to listen on; 0.0.0.0 opens the page to your network (default: host in [web] of ic705.toml, or this machine only)")
     p.add_argument("--port", type=int, default=7050)
     p.add_argument("--serial", help="serial port (default: found by USB name)")
+    p.add_argument("--transmit", action="store_true", default=bool(cfg.get("web", {}).get("transmit")),
+                   help="let the page send CW and change transmit settings (default: transmit in [web] of ic705.toml, or not)")
     args = p.parse_args(argv)
-    rig = Rig(cfg, args.serial)
+    rig = Rig(cfg, args.serial, args.transmit)
     Handler.rig = rig
     threading.Thread(target=rig.run, daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
@@ -440,7 +516,9 @@ def main(argv=None):
     open_to_all = args.host in ("0.0.0.0", "")
     print(f"IC-705 rig page: http://{'127.0.0.1' if open_to_all else args.host}:{args.port}  (Ctrl-C to stop)", flush=True)
     if open_to_all:
-        print(f"From your network: http://{lan_address()}:{args.port}  (no password: anyone there can operate the receiver)", flush=True)
+        print(f"From your network: http://{lan_address()}:{args.port}  (no password: anyone there can operate the radio)", flush=True)
+    if args.transmit:
+        print("The page can transmit: whoever opens it can send CW under your call sign.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -450,4 +528,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Started in the background by a shell script, a program is told to ignore SIGINT. It is
+    # what stops a transmission here, so it must work however we were started.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     main()
