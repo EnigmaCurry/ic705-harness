@@ -1383,6 +1383,17 @@ class MatrixBridge(unittest.TestCase):
         self.said(lambda s: s[-1].startswith("Deleted "))
         self.said(lambda s: self.home.left() == ["mine, stays", s[-1]])
 
+    def test_trimming_the_log_does_not_bring_old_copy_back_as_news(self):
+        for i in range(1, copylog.KEEP + 11):
+            copylog.add(id=i, t=1.0, kind="rx", freq="7.030", text=f"OLD{i}", done=True)
+        self.start()
+        time.sleep(0.6)                     # the relay has read the log
+        copylog.replace(copylog.path(), "".join(json.dumps(e) + "\n" for e in copylog.read(10 ** 6)[:20]))
+        time.sleep(0.6)
+        copylog.add(id=5000, t=2.0, kind="rx", freq="7.030", text="NEW", done=True)
+        self.said(lambda s: "Received CW (7.030): `NEW`" in s)
+        self.assertFalse(any("OLD" in x for x in self.home.said), self.home.said)
+
     def test_times_for_delete(self):
         now = time.mktime((2026, 12, 27, 16, 0, 0, 0, 0, -1))
         for text, want in (("9:40", (27, 9, 40)), ("9:40 AM", (27, 9, 40)), ("9:40pm", (27, 21, 40)), ("12:05am", (27, 0, 5)),

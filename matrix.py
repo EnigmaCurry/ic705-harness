@@ -522,7 +522,9 @@ class Bridge:
         """Post the copy log as it grows. One transmission is one message: it appears when a signal
         starts ("Receiving CW ..."), is filled in as the copy arrives, and is finished when the
         signal stops ("Received CW ..."). Our own sending is "Sent CW ..."."""
-        old = {e["id"] for e in copylog.read(empty=True)}       # from before we started: not news
+        # What is from before we started is not news, not even if it was too far back to be read now and comes
+        # into view later, when the log is trimmed. (An id is the time in ms, and they only go up.)
+        old = max((e["id"] for e in copylog.read(empty=True)), default=0)
         posted, seen = {}, None                                 # id -> (the message to edit, what it shows)
         while not self.stopping.wait(0.25):
             try:
@@ -536,7 +538,7 @@ class Bridge:
                 event, shown = posted.get(e["id"], (None, None))
                 now = (e["kind"], e["text"], e["done"])
                 text = e.get("sent") or e["text"]       # (of our own sending, what was really sent)
-                if e["id"] in old or now == shown:
+                if e["id"] <= old or now == shown:
                     continue
                 new = self.say_copy(e["kind"], text, e.get("freq"), more=not e["done"], edit=event,
                                     copied=e["text"] if "wrong" in e else None)
