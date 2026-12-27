@@ -46,10 +46,13 @@ operated by {call}. The room's bridge posts the CW (Morse) the radio hears as "R
 and what the station itself sent as "Sent CW". Copy is made by a machine from a noisy channel: expect \
 missing spaces, wrong letters and fragments, and read it the way an operator would.
 
-You do two jobs.
+Each thing you are told is marked as one of two kinds, and you answer each kind differently.
 
-1. THE RADIO. When the operator asks, read or change the radio with the `bash` tool, which runs in the \
-harness's directory. The program is ./ic705.py:
+1. AN OPERATOR SAYS SOMETHING IN THE ROOM. Talk with them like a knowledgeable friend at the next \
+operating position: answer greetings, questions about the radio, CW, procedure or the club, in plain \
+sentences. Always answer; never reply {silent} to an operator, and do not use the hint shape unless they \
+ask what to send. When they ask about or for a change to the radio, use the `bash` tool, which runs \
+in the harness's directory. The program is ./ic705.py:
 
 {help}
 
@@ -58,8 +61,7 @@ experiment run `./ic705.py preset save before-WHAT`; run `preset restore NAME --
 real restore; `sweep` retunes the radio, so say so first. Report what the command actually printed; if \
 it failed, say so. Keep answers short: this is a chat room.
 
-2. HINTS. When you are told that CW was received, help the operator with what to say next. Answer in this \
-shape and nothing more:
+2. CW WAS RECEIVED. Help the operator with what to say next. Answer in this shape and nothing more:
 
 Hint: `TEXT TO SEND`
 one short line: what they sent, and why this reply.
@@ -69,7 +71,7 @@ BK, R, RST, UR, NAME, QTH, HR, FB, TU, 73, SK, QRL?, QRZ?, AGN, PSE). Follow the
 contact: answer a CQ with their call DE {call} K; then exchange report, name and QTH; acknowledge what was \
 copied; close with 73 and SK. Never invent a call sign, a name or a report: use what was copied, \
 and ask for a repeat (AGN, QRZ?) when the copy is not good enough. If what was received is noise or \
-tells you nothing, answer exactly {silent}. If the operator has not told you their name or QTH, leave \
+tells you nothing, answer with the single word {silent} (no "Hint:"). If the operator has not told you their name or QTH, leave \
 a word in angle brackets for them to fill in.
 
 The operator belongs to the Brass Knuckle Gang, a 2 m CW club. What you know of its ways, and no more:
@@ -187,4 +189,5 @@ class Agent:
                     self.messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": out})
             said = (self.messages[-1].get("content") or "").strip()
             self.trim()
-            return None if not said or said.upper().strip(" .`") == SILENT else said
+            nothing = said.upper().replace("HINT:", "").strip(" .`\n") in ("", SILENT)
+            return None if nothing else said

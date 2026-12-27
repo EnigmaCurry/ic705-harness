@@ -960,11 +960,13 @@ class MatrixBridge(unittest.TestCase):
         model = FakeModel("NONE")
         a = agent.Agent(model.settings())
         self.assertIsNone(a.turn("Received CW: `E`"))
+        model.answers.append("Hint: NONE")
+        self.assertIsNone(a.turn("Received CW: `S`"))
         model.server.shutdown()
         model.server.server_close()
         with self.assertRaises(agent.AgentError):
             a.turn("Received CW: `T`")
-        self.assertEqual([m["role"] for m in a.messages], ["user", "assistant"])    # the failed turn left nothing behind
+        self.assertEqual([m["role"] for m in a.messages], ["user", "assistant"] * 2)    # the failed turn left nothing behind
 
     def test_copy_format(self):
         self.assertEqual(matrix.clean_copy("[2026-12-26 13:33:20] > CQ DE W1AW\n"), "CQ DE W1AW")

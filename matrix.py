@@ -265,6 +265,7 @@ class Bridge:
             try:
                 if kind == "chat":
                     reply = self.agent.turn(f"{who} (an operator) says in the room: {text}", shell=True)
+                    reply = reply or "(The assistant had nothing to say to that.)"
                 else:
                     told = f"Received CW{who}: `{text}`"
                     if not self.agent.cfg["hints"]:
