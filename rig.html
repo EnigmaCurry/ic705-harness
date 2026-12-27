@@ -160,6 +160,7 @@
     border: 1px solid #23414d; color: var(--cyan); background: #08202a; }
   .badge.mode { background: var(--cyan); color: #012; border-color: var(--cyan); box-shadow: 0 0 14px #5fd7ff66; }
   .badge.off { color: #33424b; border-color: #18242a; background: transparent; }
+  .tip { cursor: help; }
   .badge.off { display: none; }                  /* compact: only what is lit */
   .badge.warn { color: #170700; background: var(--amber); border-color: var(--amber); }
   .memname { font-family: inherit; background: none; border: 0; padding: .3rem 0 .3rem .5rem; margin-block: -.3rem; cursor: pointer; text-align: right;
@@ -364,10 +365,10 @@
       <div class="flags">
         <button class="badge mode ctl" id="mode" title="change the mode">—</button>
         <button class="badge ctl" id="fil" title="change the filter">FIL—</button>
-        <span class="badge off" id="f-data">DATA</span>
-        <span class="badge off" id="f-split">SPLIT</span>
-        <span class="badge off" id="f-sql">BUSY</span>
-        <span class="badge off" id="f-ovf">OVF</span>
+        <span class="badge off tip" id="f-data" title="Data mode: the radio is set up for digital modes such as FT8, with sound to and from the computer instead of the microphone. Change it by clicking the mode.">DATA</span>
+        <span class="badge off tip" id="f-split" title="Split: the radio transmits on a different frequency (the other VFO) from the one it receives on.">SPLIT</span>
+        <span class="badge off tip" id="f-sql" title="Busy: the squelch is open, so something is being received and heard. With the squelch turned all the way down it is always lit.">BUSY</span>
+        <span class="badge off tip" id="f-ovf" title="Overflow: a signal is too strong for the receiver and may be distorted. Turn off P.AMP, turn on ATT, or turn RF down.">OVF</span>
         <button class="memname" id="memname" title="choose a memory channel">CH</button>
       </div>
       <svg id="freq" viewBox="0 0 690 150" aria-label="frequency"></svg>
@@ -501,7 +502,8 @@ const band = hz => { const m = hz / 1e6, b = BANDS.find(([lo, hi]) => m >= lo &&
 
 // ---- controls: what the page may change (the server has the same list, and the last word) ----
 let last = {}, toastTimer = null;
-function toast(text) { $("toast").textContent = text; $("toast").classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3500); }
+document.querySelectorAll(".tip").forEach(el => { el.onclick = () => toast(el.title, 8000); });       // a touch screen shows no tooltips
+function toast(text, ms = 3500) { $("toast").textContent = text; $("toast").classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), ms); }
 const wanted = {}, sent = {};            // what was just set here is shown until the radio's own answer has had time to arrive
 const shown = (key, actual) => { const w = wanted[key]; if (!w) return actual; if (w.until > Date.now()) return w.value; delete wanted[key]; return actual; };
 function set(kind, name, value) {
