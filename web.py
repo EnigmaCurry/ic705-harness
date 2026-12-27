@@ -82,7 +82,8 @@ class Rig:
         self.scope_parse = {}
         self.sweep = None
         self.sweep_n = 0
-        self.memories = {}
+        self.memories = {}             # (Hz, mode): {ch, name}, to name what the radio is tuned to
+        self.channels = []             # the memory channels in use, for the page to choose from
         self.job = None                # the running or last preset restore
         self.wishes = {}               # (kind, name) -> (value, when): settings the page asked for
         self.refused = None            # the last one the radio would not take, for the page to say
@@ -165,14 +166,14 @@ class Rig:
         for n in range(1, 9):
             text = r.read([0x1A, 0x02, n], timeout=0.3, retries=0)
             keyer.append(text.decode("ascii", "replace").rstrip() if text else "")
-        memories = {}
+        memories, channels = {}, []
         for group, ch in [(0, c) for c in range(100)] + [(100, c) for c in range(4)]:
             d = r.read(ic705.memory_addr(group, ch), timeout=0.3, retries=0)
             if d not in (None, ic705.MEMORY_BLANK):
-                key = (civ.bytes_freq(d[1:6]), d[6])
-                memories.setdefault(key, {"ch": f"{group:02d}/{ch:02d}" if group < 100 else "CALL",
-                                          "name": d[-ic705.MEMORY_NAME:].decode("ascii", "replace").rstrip()})
-        self.memories = memories
+                m = ic705.memory_data(group, ch, d)
+                channels.append({"id": f"{group}/{ch}", "ch": f"{group:02d}/{ch:02d}" if group < 100 else "CALL", **m})
+                memories.setdefault((m["freq_hz"], d[6]), {"ch": channels[-1]["ch"], "name": m["name"]})
+        self.memories, self.channels = memories, channels
         return {"keyer": keyer}
 
     def read_scope(self, seconds):
@@ -238,6 +239,11 @@ class Rig:
                 elif name == "freq":
                     r.set_freq(value)
                     continue
+                elif name == "memory":
+                    if value == "vfo":
+                        r.ask([0x07])
+                    else:
+                        ic705.select_memory(r, *(int(x) for x in value.split("/")))
                 elif name == "att":
                     r.ask([0x11, value])
                 elif name == "mode":
@@ -248,7 +254,7 @@ class Rig:
                     r.set_mode(None, data=bool(value))
                 self.slow_at = 0.0          # one of these can change others: read them all again
             except civ.Rejected:
-                what = f"{value / 1e6:.5f} MHz" if name == "freq" else str(value) if name == "mode" else name
+                what = f"{value / 1e6:.5f} MHz" if name == "freq" else str(value) if name == "mode" else "that channel" if name == "memory" else name
                 self.refuse(f"The radio refused {what}" + ("." if name == "freq" else " (perhaps not in this mode or band)."))
 
     def poll(self):
@@ -466,6 +472,8 @@ class Handler(BaseHTTPRequestHandler):
             cfg = self.rig.cfg
             return self.send(200, {"callsign": ic705.callsign(cfg), "tx_limits": cfg["tx"], "transmit": self.rig.transmit,
                                    "presets": self.rig.presets()})
+        if self.path == "/api/channels":
+            return self.send(200, self.rig.channels)
         if self.path == "/api/copy":
             return self.send(200, copylog.read(100))
         if self.path == "/api/state":
@@ -509,6 +517,8 @@ class Handler(BaseHTTPRequestHandler):
                 allowed = SETTABLE.get(kind, {}).get(name)
                 if allowed is None and self.rig.transmit:
                     allowed = SETTABLE_TX.get(kind, {}).get(name)
+            if (kind, name) == ("radio", "memory"):
+                allowed = ("vfo", *(c["id"] for c in self.rig.channels))
             if allowed is None:
                 return self.send(403, {"error": "the page cannot change that"})
             if type(value) not in (int, str) or value not in allowed:

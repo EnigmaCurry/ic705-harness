@@ -144,8 +144,10 @@
   .badge.off { color: #33424b; border-color: #18242a; background: transparent; }
   .badge.off { display: none; }                  /* compact: only what is lit */
   .badge.warn { color: #170700; background: var(--amber); border-color: var(--amber); }
-  .memname { margin-left: auto; color: var(--amber); font-size: 1.2rem; font-weight: 700; letter-spacing: .1em; white-space: nowrap;
+  .memname { font-family: inherit; background: none; border: 0; padding: .3rem 0 .3rem .5rem; margin-block: -.3rem; cursor: pointer; text-align: right;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: auto; color: var(--amber); font-size: 1.2rem; font-weight: 700; letter-spacing: .1em; white-space: nowrap;
     text-shadow: 0 0 12px #ffb43a88; }
+  .memname.none { color: var(--dim); font-size: .85rem; text-shadow: none; line-height: inherit; margin-top: -.3rem; }
   .memname small { color: var(--dim); font-size: .75rem; letter-spacing: .1em; margin-right: .5rem; text-shadow: none; }
   #freq { display: block; width: 100%; flex: 1 1 0; min-height: 0; }
   @media (orientation: portrait) and (max-width: 699px), (orientation: portrait) and (max-height: 899px) {
@@ -191,6 +193,12 @@
     background: #0d1114; border: 1px solid var(--edge); border-radius: .35rem; }
   .choice:hover { border-color: #46525c; }
   .choice.now { color: #012; background: var(--cyan); border-color: var(--cyan); }
+  #channels .head { display: flex; align-items: center; min-height: 1.7rem; margin-bottom: .6rem; } #channels .head .label { margin: 0; }
+  #chlist { display: grid; gap: .4rem; max-height: max(6rem, calc(100vh - 13rem)); margin-bottom: .4rem; }
+  .channel { display: grid; grid-template-columns: 3.2rem 1fr auto; gap: .6rem; align-items: center; padding: 0 .7rem; text-align: left; width: 100%; }
+  .channel span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .channel small { font-size: .75rem; font-weight: 400; color: var(--dim); white-space: nowrap; } .channel.now small { color: inherit; }
+  #chvfo { width: 100%; }
   dialog input { font: inherit; font-size: max(16px, 1.5rem); width: 100%; padding: .4rem .6rem; color: var(--amber); background: var(--glass);
     border: 1px solid var(--edge); border-radius: .35rem; }
   dialog form { display: grid; gap: .6rem; }
@@ -308,7 +316,7 @@
         <span class="badge off" id="f-split">SPLIT</span>
         <span class="badge off" id="f-sql">BUSY</span>
         <span class="badge off" id="f-ovf">OVF</span>
-        <span class="memname" id="memname"></span>
+        <button class="memname" id="memname" title="choose a memory channel">CH</button>
       </div>
       <svg id="freq" viewBox="0 0 690 150" aria-label="frequency"></svg>
       <div class="sub"><span id="band">—</span><button class="link" id="enter">ENTER MHz</button></div>
@@ -376,6 +384,11 @@
   <span class="label">Mode</span><div class="choices" id="modelist"></div>
   <span class="label">Filter</span><div class="choices" id="fillist"></div>
   <span class="label">Data</span><div class="choices" id="datalist"></div>
+</dialog>
+<dialog id="channels">
+  <div class="head"><span class="label">Memory channel</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
+  <div class="paged" id="chlist"></div>
+  <button class="choice" id="chvfo">VFO (NO CHANNEL)</button>
 </dialog>
 <dialog id="tune">
   <form method="dialog"><label class="label" for="mhz">Frequency in MHz</label>
@@ -486,12 +499,29 @@ $("mode").onclick = $("fil").onclick = () => {
   choices("datalist", [[0, "OFF"], [1, "ON"]], +!!last.data, v => set("radio", "data", v));
   $("modes").showModal();
 };
+const channel = id => {
+  $("channels").close();
+  post("/api/set", {kind: "radio", name: "memory", value: id}).then(async r => { if (!r.ok) toast("Not changed: " + (await r.json()).error); })
+    .catch(() => toast("Not changed: no server"));
+};
+$("memname").onclick = () => {
+  if (last.freq_hz == null) return;
+  if (last.funcs && last.funcs["dial-lock"]) return toast("The dial is locked (LOCK, under Functions).");
+  fetch("/api/channels").then(r => r.json()).then(list => {
+    const now = list.findIndex(c => last.memory && c.ch === last.memory.ch && c.name === last.memory.name && c.freq_hz === last.freq_hz);
+    $("chlist").innerHTML = list.map((c, i) => `<button class="choice channel${i === now ? " now" : ""}"><small>${esc(c.ch)}</small><span>${esc(c.name) || (c.group === 100 ? "Call channel " + (c.channel + 1) : "—")}</span><small>${(c.freq_hz / 1e6).toFixed(3)} ${esc(c.mode)}${c.data ? "-D" : ""}</small></button>`).join("")
+      || `<p class="none">No memory channel is in use.</p>`;
+    [...$("chlist").querySelectorAll("button")].forEach((b, i) => b.onclick = () => channel(list[i].id));
+    $("channels").showModal(); $("chlist").scrollTop = 0; turnPages();
+  }).catch(() => toast("No answer from the server."));
+};
+$("chvfo").onclick = () => channel("vfo");
 let onYes = null, onNo = null;
 function ask(text, yes, no) { $("asktext").textContent = text; onYes = yes; onNo = no; if (!$("ask").open) $("ask").showModal(); }
 $("askyes").onclick = () => { onNo = null; $("ask").close(); onYes(); };
 $("askno").onclick = () => $("ask").close();
 $("ask").onclose = () => { if (onNo) onNo(); onNo = null; };
-for (const d of [$("modes"), $("tune"), $("ask")]) d.addEventListener("click", e => {      // a tap outside closes it
+for (const d of [$("modes"), $("channels"), $("tune"), $("ask")]) d.addEventListener("click", e => {      // a tap outside closes it
   const r = d.getBoundingClientRect();
   if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) { $("mhz").value = ""; d.close(); }
 });
@@ -668,6 +698,7 @@ const turnPages = () => PAGERS.forEach(update => update());
 pager(".presets", () => $("job").open ? $("jobout") : $("presets"));
 pager(".keyer", () => $("keyerbody"));
 pager(".copy", () => $("copy"));
+pager("#channels", () => $("chlist"));
 $("job").addEventListener("toggle", turnPages);
 addEventListener("resize", turnPages);
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.dataset.tab));
@@ -819,7 +850,8 @@ function render(s) {
   $("mode").textContent = s.mode; $("fil").textContent = "FIL" + s.filter;
   $("f-data").classList.toggle("off", !s.data); $("f-split").classList.toggle("off", !s.split);
   $("f-sql").classList.toggle("off", !s.sql_open); $("f-ovf").classList.toggle("off", !s.ovf); $("f-ovf").classList.toggle("warn", !!s.ovf);
-  $("memname").innerHTML = s.memory ? `<small>${esc(s.memory.ch)}</small>${esc(s.memory.name)}` : "";
+  const mem = s.memory ? `<small>${esc(s.memory.ch)}</small>${esc(s.memory.name)}` : "CH ▾";
+  if ($("memname").dataset.is !== mem) { $("memname").dataset.is = mem; $("memname").innerHTML = mem; $("memname").classList.toggle("none", !s.memory); }
   const m = s.meters || {};
   if (s.tx) {
     const po = interp(PO, m.po), swr = interp(SWR, m.swr);

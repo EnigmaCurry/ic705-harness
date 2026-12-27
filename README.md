@@ -188,6 +188,9 @@ What the page can change:
   a typed frequency; a tap on the scope tunes there, and the wheel over it
   tunes in steps of 10 Hz in CW, 100 Hz in other modes. With LOCK lit the page
   does not tune.
+- **Memory channel.** Tap the top right corner of the display (the channel's
+  name, or CH) for the list of the channels in use in group 00 and the call
+  channels. VFO leaves memory mode.
 - **Mode, filter, data.** Tap the mode or the filter.
 - **Levels.** Drag a knob up or down, or use the wheel or the arrow keys;
   double-click a PBT knob to centre it.

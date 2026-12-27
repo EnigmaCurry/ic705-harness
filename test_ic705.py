@@ -897,6 +897,20 @@ class WebPage(unittest.TestCase):
         # nor by dropping the variable in what it starts
         self.assertEqual(run(["sh", "-c", 'env -u IC705_NO_TX "$0" -c "$1"; true', sys.executable, code], IC705_NO_TX="1"), "403")
 
+    def test_memory_channels(self):
+        self.fake.store["1a0000000005"] = ic705.memory_bytes(144025000, "CW", 2, False, "BKG")
+        self.rig.slower_at = 0.0
+        end = time.monotonic() + 15
+        while not (channels := json.loads(self.get("/api/channels")[1])):
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.1)
+        self.assertEqual([(c["id"], c["ch"], c["name"], c["freq_hz"]) for c in channels], [("0/5", "00/05", "BKG", 144025000)])
+        for value, status, said in (("0/6", 400, None), ("0/5", 200, "080005"), ("vfo", 200, "07")):
+            self.assertEqual(self.get("/api/set", {"X-Rig": "1"}, json.dumps({"kind": "radio", "name": "memory", "value": value}).encode())[0], status)
+            while said and getattr(self.fake, "selected", None) != said:
+                self.assertLess(time.monotonic(), end)
+                time.sleep(0.05)
+
     def test_copy_log(self):
         threading.Thread(target=self.rig.watch_copy, daemon=True).start()
         self.assertEqual(json.loads(self.get("/api/copy")[1]), [])
