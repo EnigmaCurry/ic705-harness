@@ -165,7 +165,17 @@ stay in view, and tabs choose which other panel to show with them. Text too
 long for its panel (presets, the restore log, keyer memories) gets ‹ › page
 buttons.
 
-The page can do two things besides watch:
+What the page can change:
+
+- **Frequency.** Tap the top half of a digit to turn it up and the bottom half
+  to turn it down (hold to repeat, or use the wheel over it); ENTER MHz takes
+  a typed frequency; a tap on the scope tunes there, and the wheel over it
+  tunes in steps of 10 Hz in CW, 100 Hz in other modes. With LOCK lit the page
+  does not tune.
+- **Mode, filter, data.** Tap the mode or the filter.
+- **Levels.** Drag a knob up or down, or use the wheel or the arrow keys;
+  double-click a PBT knob to centre it.
+- **Functions.** Tap one to switch it, or to step through its settings.
 
 - **SCOPE** switches the radio's spectrum scope on and draws it with a
   waterfall. The radio only sends scope data while the scope is open on its
@@ -175,14 +185,17 @@ The page can do two things besides watch:
   `ic705.py preset restore NAME`. Click the result line to see what it did; it
   opens by itself only when the restore failed.
 
-It cannot transmit. It listens on this machine only, and refuses requests
+It cannot transmit. Power, mic, compressor, VOX and break-in are shown but
+cannot be changed from it, because they decide whether or how strongly the
+radio transmits; and no setting changes while the radio is transmitting. What
+it may set is the list `SETTABLE` in `web.py`. It listens on this machine only, and refuses requests
 that do not come from its own page, so another web site open in the same
 browser cannot drive the radio.
 
 To open it from a phone or another computer, run `./web.py --host 0.0.0.0` (or
 set `host` under `[web]` in `ic705.toml`) and browse to the address it prints.
-There is no password: anyone on that network can load presets and switch the
-scope, so do that only on a network you trust. A firewall on this machine must
+There is no password: anyone on that network can tune the radio, change its
+receive settings and load presets, so do that only on a network you trust. A firewall on this machine must
 let port 7050 in. To open the page by a name instead of an address, list the
 name under `names` in `[web]`.
 

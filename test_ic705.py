@@ -720,6 +720,46 @@ class WebPage(unittest.TestCase):
         self.assertEqual(self.get("/api/preset/restore", headers={"X-Rig": "1"},
                                   data=json.dumps({"name": "../ic705"}).encode())[0], 404)
 
+    def test_page_changes_receive_settings_and_never_transmit_ones(self):
+        def put(kind, name, value):
+            return self.get("/api/set", headers={"X-Rig": "1"}, data=json.dumps({"kind": kind, "name": name, "value": value}).encode())[0]
+        self.state(lambda s: s.get("link") == "online" and "keyer" in s)
+        for hz in (7031000, 7032000, 7033000):          # the last of a quick series is what counts
+            self.assertEqual(put("radio", "freq", hz), 200)
+        self.state(lambda s: s["freq_hz"] == 7033000)
+        self.assertEqual(put("radio", "mode", "USB"), 200)
+        self.state(lambda s: s["mode"] == "USB")
+        self.assertEqual(put("radio", "filter", 3), 200)
+        self.state(lambda s: (s["mode"], s["filter"]) == ("USB", 3))
+        self.assertEqual(put("level", "af", 99), 200)
+        self.state(lambda s: s["levels"]["af"] == 99)
+        self.assertEqual(put("func", "nb", 1), 200)
+        self.state(lambda s: s["funcs"]["nb"] == 1)
+        # what the radio will not take is said, once
+        self.assertEqual(put("func", "auto-notch", 1), 200)      # (the pretend radio has none)
+        self.assertIn("refused auto-notch", self.state(lambda s: s.get("refused"))["refused"]["text"])
+        # whatever has to do with transmitting is not the page's to change
+        before = dict(self.fake.store)
+        for kind, name, value in (("level", "power", 255), ("level", "mic", 255), ("level", "comp-level", 1), ("level", "vox-gain", 1),
+                                  ("func", "vox", 1), ("func", "break-in", 2), ("func", "comp", 1), ("radio", "ptt", 1), ("cw", "x", "cq"),
+                                  (["level"], "af", 1), ("level", {"a": 1}, 1)):
+            self.assertEqual(put(kind, name, value), 403, (kind, name))
+        for kind, name, value in (("level", "af", 256), ("level", "af", True), ("level", "af", [1]), ("func", "agc", 0),
+                                  ("radio", "freq", 10), ("radio", "freq", 7.1e6), ("radio", "mode", "XX")):
+            self.assertEqual(put(kind, name, value), 400, (kind, name, value))
+        self.assertEqual(self.get("/api/set", data=b"{}")[0], 403)          # no X-Rig header
+        self.assertEqual(self.get("/api/set", headers={"X-Rig": "1"}, data=b"[]")[0], 403)
+        # nothing changes while the radio is transmitting
+        self.fake.transmitting = True
+        self.assertEqual(put("radio", "freq", 14000000), 200)
+        self.state(lambda s: "transmitting" in s["refused"]["text"])
+        self.fake.transmitting = False
+        time.sleep(0.5)
+        self.assertEqual(self.fake.store["03"], civ.freq_bytes(7033000))
+        self.assertEqual({k: v for k, v in self.fake.store.items() if k[:4] in ("140a", "1647")},
+                         {k: v for k, v in before.items() if k[:4] in ("140a", "1647")})
+        self.assertEqual((self.fake.keyed, self.fake.tx_log), ([], []))
+
     def test_page_can_be_installed_as_an_app(self):
         self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])
         status, manifest = self.get("/manifest.webmanifest")

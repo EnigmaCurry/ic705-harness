@@ -5,8 +5,10 @@ One thread talks to the radio a few times a second and keeps a picture of its
 state; the page gets that picture as a stream. Between polls the radio is
 free, so ./ic705.py commands work while the page is open.
 
-The page can do two things besides watch: switch the radio's spectrum scope on
-(to draw it) and restore a preset. It cannot transmit.
+Besides watching, the page can tune, change the mode and the receive settings
+named in SETTABLE below, switch the radio's spectrum scope on, and restore a
+preset. It cannot transmit, nor change what decides whether or how strongly
+the radio transmits, and it changes no setting while the radio is transmitting.
 """
 
 import argparse
@@ -33,6 +35,16 @@ APP_FILES = {               # what makes the page installable as an app
     "/icon-192.png": "image/png",
     "/icon-512.png": "image/png",
 }
+# What the page may set, and to what. Left out on purpose, because they decide
+# whether or how strongly the radio transmits: power, mic, comp, VOX, break-in.
+SETTABLE = {
+    "level": {n: range(256) for n in ("af", "rf", "sql", "nr-level", "nb-level", "pbt-inner", "pbt-outer", "cw-pitch",
+                                      "key-speed", "bk-delay", "monitor-level")},
+    "func": {"preamp": range(3), "agc": range(1, 4), "nb": range(2), "nr": range(2), "auto-notch": range(2),
+             "manual-notch": range(2), "monitor": range(2), "dial-lock": range(2)},
+    "radio": {"freq": range(30_000, 470_000_001), "mode": tuple(civ.MODE_CODES), "filter": range(1, 4), "data": range(2),
+              "att": (0x00, 0x20)},
+}
 BREAK_IN = {0: "OFF", 1: "SEMI", 2: "FULL"}
 AGC = {1: "FAST", 2: "MID", 3: "SLOW"}
 
@@ -57,12 +69,14 @@ class Rig:
         self.sweep_n = 0
         self.memories = {}
         self.job = None                # the running or last preset restore
+        self.wishes = {}               # (kind, name) -> (value, when): settings the page asked for
+        self.refused = None            # the last one the radio would not take, for the page to say
 
     # -- publishing ----------------------------------------------------------
 
     def publish(self, **changes):
         with self.cond:
-            self.state = {**self.state, **changes, "job": self.job, "t": time.time()}
+            self.state = {**self.state, **changes, "job": self.job, "refused": self.refused, "t": time.time()}
             self.version += 1
             self.cond.notify_all()
 
@@ -180,8 +194,51 @@ class Rig:
                 r.read([0x27, 0x10, 0x00])
             self.scope_on, self.sweep = False, None
 
+    def wish(self, kind, name, value):
+        """Ask for a setting. Only the newest value of each is kept, so a knob
+        being turned never leaves a queue behind it."""
+        with self.cond:
+            self.wishes[kind, name] = (value, time.monotonic())
+
+    def refuse(self, text):
+        self.refused = {"n": (self.refused or {"n": 0})["n"] + 1, "text": text}
+
+    def grant_wishes(self):
+        with self.cond:
+            wishes, self.wishes = self.wishes, {}
+        # one the radio could not be asked for at the time is out of date
+        wishes = {k: value for k, (value, at) in wishes.items() if time.monotonic() - at < 3}
+        r = self.radio
+        if wishes and r.transmitting():
+            self.refuse("The radio is transmitting: nothing was changed.")
+            return
+        for (kind, name), value in wishes.items():
+            try:
+                if kind == "level":
+                    r.set_level(name, value)
+                    self.slow = {**self.slow, "levels": {**self.slow.get("levels", {}), name: r.level(name)}}
+                    continue
+                if kind == "func":
+                    r.set_func(name, value)
+                elif name == "freq":
+                    r.set_freq(value)
+                    continue
+                elif name == "att":
+                    r.ask([0x11, value])
+                elif name == "mode":
+                    r.set_mode(value)
+                elif name == "filter":
+                    r.set_mode(None, filt=value)
+                elif name == "data":
+                    r.set_mode(None, data=bool(value))
+                self.slow_at = 0.0          # one of these can change others: read them all again
+            except civ.Rejected:
+                what = f"{value / 1e6:.5f} MHz" if name == "freq" else str(value) if name == "mode" else name
+                self.refuse(f"The radio refused {what}" + ("." if name == "freq" else " (perhaps not in this mode or band)."))
+
     def poll(self):
         r = self.radio
+        self.grant_wishes()
         fast = self.read_fast()
         now = time.monotonic()
         if now >= self.slow_at:
@@ -336,6 +393,17 @@ class Handler(BaseHTTPRequestHandler):
             on = bool(body.get("on"))
             self.rig.jobs.put(lambda: self.rig.set_scope(on))
             return self.send(200, {"ok": True})
+        if self.path == "/api/set":
+            kind, name, value = (body.get(k) if isinstance(body, dict) else None for k in ("kind", "name", "value"))
+            allowed = SETTABLE.get(kind, {}).get(name) if isinstance(kind, str) and isinstance(name, str) else None
+            if allowed is None:
+                return self.send(403, {"error": "the page cannot change that"})
+            if type(value) not in (int, str) or value not in allowed:
+                return self.send(400, {"error": "not a value it can have"})
+            if self.rig.state["link"] not in ("online", "busy"):
+                return self.send(409, {"error": "the radio is not there"})
+            self.rig.wish(kind, name, value)
+            return self.send(200, {"ok": True})
         if self.path == "/api/preset/restore":
             name = str(body.get("name", ""))
             if not re.fullmatch(r"[\w.-]+", name) or not ic705.preset_path(name).exists():
@@ -372,7 +440,7 @@ def main(argv=None):
     open_to_all = args.host in ("0.0.0.0", "")
     print(f"IC-705 rig page: http://{'127.0.0.1' if open_to_all else args.host}:{args.port}  (Ctrl-C to stop)", flush=True)
     if open_to_all:
-        print(f"From your network: http://{lan_address()}:{args.port}  (no password: anyone there can load presets)", flush=True)
+        print(f"From your network: http://{lan_address()}:{args.port}  (no password: anyone there can operate the receiver)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -166,6 +166,37 @@
     background-size: 100vw 100%; transition: width .15s linear; }
   .bar .val { text-align: right; color: var(--ink); }
 
+  /* controls */
+  .ctl { cursor: pointer; }
+  button.badge, button.lamp { font-family: inherit; }
+  button.lamp { background: none; border: 0; padding: 0; text-align: left; }
+  button.badge:hover { filter: brightness(1.25); }
+  .ctl:focus-visible, .hit:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .hit { fill: transparent; cursor: pointer; touch-action: none; }
+  @media (hover: hover) { .hit:hover { fill: #ffb43a14; } .lampgrid .ctl:hover { color: var(--ink); } }
+  .hit:active { fill: #ffb43a2e; }
+  .knob.ctl { cursor: ns-resize; touch-action: none; }
+  .knob.ctl:hover .label { color: var(--ink); }
+  .knob.turning .v { color: var(--amber); }
+  .knob.fixed, .lampgrid .fixed { opacity: .6; }
+  .cv { cursor: crosshair; touch-action: none; }
+  .link { font: inherit; letter-spacing: inherit; color: var(--amber); background: none; border: 0; padding: .2rem 0; margin: -.2rem 0; cursor: pointer; }
+  dialog { color: var(--ink); background: var(--panel); border: 1px solid #46525c; border-radius: .6rem; padding: 1rem;
+    width: min(24rem, calc(100vw - 2rem)); max-height: calc(100vh - 1rem); overflow: hidden; box-shadow: 0 1rem 4rem #000; }
+  dialog::backdrop { background: #000a; }
+  dialog .label { display: block; margin: .7rem 0 .35rem; } dialog .label:first-child { margin-top: 0; }
+  .choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
+  .choice { font: inherit; font-size: .85rem; font-weight: 700; min-height: 2.6rem; padding: 0; cursor: pointer; color: var(--ink);
+    background: #0d1114; border: 1px solid var(--edge); border-radius: .35rem; }
+  .choice:hover { border-color: #46525c; }
+  .choice.now { color: #012; background: var(--cyan); border-color: var(--cyan); }
+  dialog input { font: inherit; font-size: max(16px, 1.5rem); width: 100%; padding: .4rem .6rem; color: var(--amber); background: var(--glass);
+    border: 1px solid var(--edge); border-radius: .35rem; }
+  dialog form { display: grid; gap: .6rem; }
+  #toast { position: fixed; left: 50%; bottom: 4.5rem; transform: translateX(-50%); max-width: calc(100vw - 2rem); padding: .6rem 1rem;
+    font-size: .9rem; color: #170700; background: var(--amber); border-radius: .4rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 5; }
+  #toast.show { opacity: 1; }
+
   /* scope */
   .switch { cursor: pointer; display: inline-flex; align-items: center; gap: .5rem; padding: .3rem .8rem;
     border-radius: .3rem; border: 1px solid var(--edge); background: #0d1114; color: var(--dim); font: inherit;
@@ -239,8 +270,8 @@
   <section class="panel main">
     <div class="glass display">
       <div class="flags">
-        <span class="badge mode" id="mode">—</span>
-        <span class="badge" id="fil">FIL—</span>
+        <button class="badge mode ctl" id="mode" title="change the mode">—</button>
+        <button class="badge ctl" id="fil" title="change the filter">FIL—</button>
         <span class="badge off" id="f-data">DATA</span>
         <span class="badge off" id="f-split">SPLIT</span>
         <span class="badge off" id="f-sql">BUSY</span>
@@ -248,7 +279,7 @@
         <span class="memname" id="memname"></span>
       </div>
       <svg id="freq" viewBox="0 0 690 150" aria-label="frequency"></svg>
-      <div class="sub"><span id="band">—</span><span>MHz · kHz · Hz</span></div>
+      <div class="sub"><span id="band">—</span><button class="link" id="enter">ENTER MHz</button></div>
       <div class="bar compact"><span class="label" id="sname">S</span><div class="track"><div class="level" id="b-s"></div></div><span class="val" id="v-s">—</span></div>
     </div>
   </section>
@@ -298,6 +329,17 @@
   <nav class="tabs compact" role="tablist" id="tabs"></nav>
 </div>
 
+<dialog id="modes">
+  <span class="label">Mode</span><div class="choices" id="modelist"></div>
+  <span class="label">Filter</span><div class="choices" id="fillist"></div>
+  <span class="label">Data</span><div class="choices" id="datalist"></div>
+</dialog>
+<dialog id="tune">
+  <form method="dialog"><label class="label" for="mhz">Frequency in MHz</label>
+    <input id="mhz" inputmode="decimal" autocomplete="off" placeholder="144.025"><button class="choice">TUNE</button></form>
+</dialog>
+<div id="toast" role="status"></div>
+
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -319,6 +361,14 @@ const SLOTS = [];
       Object.entries(SEGS).map(([k, p]) => `<polygon class="seg" data-s="${k}" points="${p}"/>`).join("") + "</g>";
     x += 60 * size + 22;
   }
+  // over the digits: the top half of each turns it up, the bottom half down
+  x = 14; let step = 1e8;
+  for (const size of sizes) {
+    if (size === "dot") { x += 26; continue; }
+    const w = 60 * size + 22;
+    for (const up of [1, -1]) html += `<rect class="hit" x="${x - 11}" y="${up > 0 ? 0 : 75}" width="${w}" height="75" data-by="${up * step}"/>`;
+    x += w; step /= 10;
+  }
   svg.innerHTML = html;
   svg.querySelectorAll(".digit").forEach(g => SLOTS.push(g));
 })();
@@ -331,6 +381,71 @@ const BANDS = [[1.8, 2, "160 m"], [3.5, 4, "80 m"], [5.3, 5.41, "60 m"], [7, 7.3
   [18.068, 18.168, "17 m"], [21, 21.45, "15 m"], [24.89, 24.99, "12 m"], [28, 29.7, "10 m"], [50, 54, "6 m"], [88, 108, "FM broadcast"],
   [118, 137, "airband"], [144, 148, "2 m"], [420, 450, "70 cm"]];
 const band = hz => { const m = hz / 1e6, b = BANDS.find(([lo, hi]) => m >= lo && m <= hi); return b ? b[2] : "general coverage"; };
+
+// ---- controls: what the page may change (the server has the same list, and the last word) ----
+let last = {}, toastTimer = null;
+function toast(text) { $("toast").textContent = text; $("toast").classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3500); }
+const wanted = {}, sent = {};            // what was just set here is shown until the radio's own answer has had time to arrive
+const shown = (key, actual) => { const w = wanted[key]; if (!w) return actual; if (w.until > Date.now()) return w.value; delete wanted[key]; return actual; };
+function set(kind, name, value) {
+  const key = kind + ":" + name;
+  wanted[key] = {value, until: Date.now() + 1500};
+  const s = sent[key] ||= {at: 0, timer: null};
+  const go = () => {                     // while something is being turned: ten times a second is enough
+    s.timer = null; s.at = Date.now();
+    post("/api/set", {kind, name, value: wanted[key] ? wanted[key].value : value}).then(async r => {
+      if (!r.ok) { delete wanted[key]; toast("Not changed: " + (await r.json()).error); }
+    }).catch(() => { delete wanted[key]; toast("Not changed: no server"); });
+  };
+  if (!s.timer) { const wait = s.at + 100 - Date.now(); if (wait > 0) s.timer = setTimeout(go, wait); else go(); }
+}
+function tuneTo(hz) {
+  if (last.funcs && last.funcs["dial-lock"]) return toast("The dial is locked (LOCK, under Functions).");
+  if (last.freq_hz == null) return;
+  hz = Math.round(hz / 10) * 10;
+  if (hz < 30000 || hz > 470000000) return toast("The radio tunes from 0.03 to 470 MHz.");
+  set("radio", "freq", hz); showFreq(hz); $("band").textContent = band(hz);
+}
+const tuneBy = by => tuneTo(shown("radio:freq", last.freq_hz) + by);
+$("freq").querySelectorAll(".hit").forEach(h => {
+  const by = +h.dataset.by; let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  h.onpointerdown = e => {               // held down, it repeats
+    if (e.button) return;
+    e.preventDefault(); h.setPointerCapture(e.pointerId); tuneBy(by); stop();
+    timer = setTimeout(function again() { tuneBy(by); timer = setTimeout(again, 120); }, 450);
+  };
+  h.onpointerup = h.onpointercancel = h.onlostpointercapture = stop;
+});
+function onWheel(el, turn) {             // one step for each notch, and for the same travel on a touchpad
+  let sum = 0;
+  el.addEventListener("wheel", e => {
+    e.preventDefault(); sum += e.deltaMode ? e.deltaY * 33 : e.deltaY;
+    const n = Math.trunc(sum / 50); if (n) { sum = 0; turn(-Math.sign(n), e); }
+  }, {passive: false});
+}
+onWheel($("freq"), (dir, e) => { const h = e.target.closest(".hit"); if (h) tuneBy(dir * Math.abs(h.dataset.by)); });
+$("enter").onclick = () => { $("mhz").value = ""; $("tune").showModal(); };
+$("tune").onclose = () => {
+  const text = $("mhz").value.trim().replace(",", "."); if ($("tune").returnValue === "esc" || !text) return;
+  if (/^\d*\.?\d+$|^\d+\.$/.test(text)) tuneTo(parseFloat(text) * 1e6); else toast("Not a frequency: " + text);
+};
+$("tune").oncancel = () => { $("mhz").value = ""; };
+const choices = (id, list, now, pick) => {
+  $(id).innerHTML = list.map(([v, label]) => `<button class="choice${v === now ? " now" : ""}">${label}</button>`).join("");
+  [...$(id).children].forEach((b, i) => b.onclick = () => { $("modes").close(); pick(list[i][0]); });
+};
+$("mode").onclick = $("fil").onclick = () => {
+  if (last.freq_hz == null) return;
+  choices("modelist", ["LSB", "USB", "CW", "CW-R", "AM", "FM", "WFM", "RTTY", "RTTY-R", "DV"].map(m => [m, m]), last.mode, v => set("radio", "mode", v));
+  choices("fillist", [1, 2, 3].map(n => [n, "FIL" + n]), last.filter, v => set("radio", "filter", v));
+  choices("datalist", [[0, "OFF"], [1, "ON"]], +!!last.data, v => set("radio", "data", v));
+  $("modes").showModal();
+};
+for (const d of [$("modes"), $("tune")]) d.addEventListener("click", e => {      // a tap outside closes it
+  const r = d.getBoundingClientRect();
+  if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) { $("mhz").value = ""; d.close(); }
+});
 
 // ---- analog meter ----
 const angle = raw => -55 + 110 * Math.min(255, Math.max(0, raw)) / 255;      // degrees from straight up
@@ -355,7 +470,10 @@ function bar(id, frac, text) { $("b-" + id).style.width = (100 * Math.max(0, Mat
 // ---- knobs and lamps ----
 const KNOBS = [["af", "AF"], ["rf", "RF"], ["sql", "SQL"], ["power", "PWR"], ["mic", "MIC"], ["key-speed", "KEY"], ["cw-pitch", "PITCH"],
   ["bk-delay", "BK DLY"], ["nr-level", "NR"], ["nb-level", "NB"], ["pbt-inner", "PBT 1"], ["pbt-outer", "PBT 2"], ["monitor-level", "MONI"], ["comp-level", "COMP"]];
-$("knobs").innerHTML = KNOBS.map(([id, label]) => `<div class="knob"><svg viewBox="0 0 60 60">
+const FIXED = "read only: it affects transmitting. Set it on the radio.";
+const TURNS = ["af", "rf", "sql", "nr-level", "nb-level", "pbt-inner", "pbt-outer", "cw-pitch", "key-speed", "bk-delay", "monitor-level"];
+$("knobs").innerHTML = KNOBS.map(([id, label]) => `<div class="knob ${TURNS.includes(id) ? "ctl" : "fixed"}" data-id="${id}" ${TURNS.includes(id)
+  ? `tabindex="0" role="slider" aria-label="${label}" aria-valuemin="0" aria-valuemax="255" title="drag up or down, or use the wheel${id.startsWith("pbt") ? "; double-click to centre" : ""}"` : `title="${FIXED}"`}><svg viewBox="0 0 60 60">
   <circle cx="30" cy="30" r="26" fill="none" stroke="#0a0d0f" stroke-width="4"/>
   <path id="ka-${id}" d="" fill="none" stroke="#ffb43a" stroke-width="3" stroke-linecap="round"/>
   <circle cx="30" cy="30" r="19" fill="url(#kg)" stroke="#0b0d0f"/>
@@ -366,12 +484,37 @@ function knob(id, raw) {
   const deg = -135 + 270 * raw / 255, rad = a => (a - 90) * Math.PI / 180, pt = a => [30 + 26 * Math.cos(rad(a)), 30 + 26 * Math.sin(rad(a))];
   const [x0, y0] = pt(-135), [x1, y1] = pt(deg);
   $("ka-" + id).setAttribute("d", raw > 0 ? `M ${x0} ${y0} A 26 26 0 ${deg + 135 > 180 ? 1 : 0} 1 ${x1} ${y1}` : "");
+  const el = $("kv-" + id).parentNode; if (el.classList.contains("ctl")) { el.setAttribute("aria-valuenow", raw); }
   $("kp-" + id).style.transform = `rotate(${deg}deg)`;
   $("kv-" + id).textContent = id === "key-speed" ? Math.round(6 + 42 * raw / 255) + " wpm" : id === "cw-pitch" ? Math.round(300 + 600 * raw / 255) + " Hz" : Math.round(raw * 100 / 255) + "%";
 }
+document.querySelectorAll(".knob.ctl").forEach(el => {
+  const id = el.dataset.id, now = () => shown("level:" + id, (last.levels || {})[id]);
+  const turn = raw => { if (now() == null) return; raw = Math.max(0, Math.min(255, Math.round(raw))); if (raw !== now()) { set("level", id, raw); knob(id, raw); } };
+  let from = null;
+  el.onpointerdown = e => { if (e.button || now() == null) return; el.setPointerCapture(e.pointerId); from = {y: e.clientY, x: e.clientX, raw: now()}; el.classList.add("turning"); };
+  el.onpointermove = e => { if (from) turn(from.raw + (from.y - e.clientY + (e.clientX - from.x)) * 255 / 200); };       // 200 px: the whole range
+  el.onpointerup = el.onpointercancel = el.onlostpointercapture = () => { from = null; el.classList.remove("turning"); };
+  if (id.startsWith("pbt")) el.ondblclick = () => turn(128);
+  onWheel(el, dir => turn(now() + dir * 5));
+  el.onkeydown = e => {
+    const to = {ArrowUp: now() + 3, ArrowRight: now() + 3, ArrowDown: now() - 3, ArrowLeft: now() - 3, PageUp: now() + 26, PageDown: now() - 26, Home: 0, End: 255}[e.key];
+    if (to !== undefined) { e.preventDefault(); turn(to); }
+  };
+});
 const LAMPS = [["preamp", "P.AMP"], ["att", "ATT"], ["agc", "AGC"], ["nb", "NB"], ["nr", "NR"], ["auto-notch", "A.NOTCH"], ["manual-notch", "M.NOTCH"],
   ["comp", "COMP"], ["vox", "VOX"], ["break-in", "BK-IN"], ["monitor", "MONI"], ["dial-lock", "LOCK"]];
-$("lamps").innerHTML = LAMPS.map(([id, label]) => `<span class="lamp" id="l-${id}"><i class="led"></i>${label}<em></em></span>`).join("");
+$("lamps").innerHTML = LAMPS.map(([id, label]) => ["comp", "vox", "break-in"].includes(id)
+  ? `<span class="lamp fixed" id="l-${id}" title="${FIXED}"><i class="led"></i>${label}<em></em></span>`
+  : `<button class="lamp ctl" id="l-${id}"><i class="led"></i>${label}<em></em></button>`).join("");
+document.querySelectorAll(".lampgrid .ctl").forEach(el => el.onclick = () => {
+  const id = el.id.slice(2), f = last.funcs || {};
+  if (id === "att") return last.att != null && set("radio", "att", shown("radio:att", last.att) ? 0 : 0x20);
+  const now = shown("func:" + id, f[id]); if (now == null) return;
+  const top = id === "preamp" ? (last.freq_hz > 60e6 ? 1 : 2) : 1;         // above 6 m there is one preamp
+  set("func", id, id === "agc" ? now % 3 + 1 : now >= top ? 0 : now + 1);
+  drawLamps(last);
+});
 function lamp(id, on, note = "", color = "") {
   const el = $("l-" + id); el.classList.toggle("lit", !!on);
   el.querySelector(".led").className = "led" + (on ? " on " + color : ""); el.querySelector("em").textContent = note;
@@ -417,12 +560,22 @@ function drawSweep(sw) {
   const mhz = v => (v / 1e6).toFixed(4);
   $("ax-lo").textContent = mhz(sw.lo); $("ax-mid").textContent = mhz((sw.lo + sw.hi) / 2); $("ax-hi").textContent = mhz(sw.hi);
 }
-let scopeOn = false, tuned = 0;
+let scopeOn = false, tuned = 0, shownSweep = null;
 function demoSweep(n) {                  // made-up signals, for looking at the page without a busy band (?demo)
   const points = Array.from({length: 475}, (_, i) => Math.max(0, Math.round(14 + 9 * Math.random()
     + 95 * Math.exp(-((i - 120) ** 2) / 18) * (n % 9 < 6) + 60 * Math.exp(-((i - 300 - n / 3) ** 2) / 60) + 40 * Math.exp(-((i - 410) ** 2) / 8) * (n % 4 < 2))));
   return {lo: 144000000, hi: 144500000, points, n};
 }
+document.querySelectorAll(".cv").forEach(el => {        // the scope: tap a signal to tune to it; the wheel tunes in small steps
+  let down = null;
+  el.onpointerdown = e => { down = e.button ? null : [e.clientX, e.clientY]; };
+  el.onpointerup = e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 10 || !scopeOn || !shownSweep) return;
+    const r = el.getBoundingClientRect(), span = shownSweep.hi - shownSweep.lo, grain = span <= 50000 ? 10 : span <= 250000 ? 100 : 1000;
+    tuneTo(Math.round((shownSweep.lo + (e.clientX - r.left) / r.width * span) / grain) * grain);
+  };
+  onWheel(el, dir => { if (scopeOn && shownSweep) tuneBy(dir * ((last.mode || "").startsWith("CW") ? 10 : 100)); });
+});
 $("scopebtn").onclick = () => post("/api/scope", {on: !scopeOn});
 
 // ---- tabs (small windows) and page buttons ----
@@ -497,6 +650,15 @@ function showJob(job) {
 }
 
 // ---- state ----
+function drawLamps(s) {
+  const f = {...s.funcs}; for (const id in f) f[id] = shown("func:" + id, f[id]);
+  const att = shown("radio:att", s.att);
+  lamp("preamp", f.preamp, f.preamp > 1 ? f.preamp : ""); lamp("att", att, att ? att.toString(16) + "dB" : "", "amber");
+  lamp("agc", true, {1: "FAST", 2: "MID", 3: "SLOW"}[f.agc] || "");
+  for (const id of ["nb", "nr", "auto-notch", "manual-notch", "comp", "vox", "monitor"]) lamp(id, f[id]);
+  lamp("break-in", f["break-in"], {1: "SEMI", 2: "FULL"}[f["break-in"]] || "", "amber"); lamp("dial-lock", f["dial-lock"], "", "red");
+}
+let refusals = null;                     // the number of the last refusal seen; one from before the page was opened is old news
 const LINK = {online: ["ONLINE", "on"], busy: ["BUSY", "on amber"], off: ["RADIO OFF", ""], unplugged: ["UNPLUGGED", ""], "no permission": ["NO ACCESS", "on red"], starting: ["…", ""]};
 function render(s) {
   const online = s.link === "online", [text, led] = LINK[s.link] || [s.link, ""];
@@ -505,7 +667,10 @@ function render(s) {
   showJob(s.job);
   if (s.freq_hz == null) { showFreq(null); return; }
   const onair = $("onair"); onair.className = "onair " + (online ? (s.tx ? "tx" : "rx") : ""); onair.textContent = !online ? "STANDBY" : s.tx ? "ON AIR" : "RECEIVE";
-  showFreq(s.freq_hz); $("band").textContent = band(s.freq_hz);
+  if (refusals != null && s.refused && s.refused.n !== refusals) { for (const k in wanted) delete wanted[k]; toast(s.refused.text); }
+  refusals = s.refused ? s.refused.n : 0;
+  last = s;
+  const hz = shown("radio:freq", s.freq_hz); showFreq(hz); $("band").textContent = band(hz);
   $("mode").textContent = s.mode; $("fil").textContent = "FIL" + s.filter;
   $("f-data").classList.toggle("off", !s.data); $("f-split").classList.toggle("off", !s.split);
   $("f-sql").classList.toggle("off", !s.sql_open); $("f-ovf").classList.toggle("off", !s.ovf); $("f-ovf").classList.toggle("warn", !!s.ovf);
@@ -524,12 +689,8 @@ function render(s) {
     facts.supply = $("supply").textContent = (s.battery ? "BATT " : "EXT ") + s.volts.toFixed(1) + " V";
   }
   facts.clock = $("rclock").textContent = s.clock || "—";
-  for (const [id] of KNOBS) if (s.levels && id in s.levels) knob(id, s.levels[id]);
-  const f = s.funcs || {};
-  lamp("preamp", f.preamp, f.preamp > 1 ? f.preamp : ""); lamp("att", s.att, s.att ? s.att.toString(16) + "dB" : "", "amber");
-  lamp("agc", true, {1: "FAST", 2: "MID", 3: "SLOW"}[f.agc] || "");
-  for (const id of ["nb", "nr", "auto-notch", "manual-notch", "comp", "vox", "monitor"]) lamp(id, f[id]);
-  lamp("break-in", f["break-in"], {1: "SEMI", 2: "FULL"}[f["break-in"]] || "", "amber"); lamp("dial-lock", f["dial-lock"], "", "red");
+  for (const [id] of KNOBS) if (s.levels && id in s.levels) knob(id, shown("level:" + id, s.levels[id]));
+  drawLamps(s);
   if (s.keyer && JSON.stringify(s.keyer) !== keyerSeen) {      // redrawing would drop what is selected there
     keyerSeen = JSON.stringify(s.keyer);
     $("keyer").innerHTML = s.keyer.map((t, i) => `<div class="mem"><b>M${i + 1}</b><span>${esc(t)}</span></div>`).join("");
@@ -538,9 +699,9 @@ function render(s) {
   $("scopebtn").classList.toggle("on", scopeOn); $("scopeled").className = "led" + (scopeOn ? " on" : "");
   $("scopeoff").style.display = scopeOn ? "none" : "grid";
   $("scopenote").textContent = scopeOn ? "live from the radio" : "";
-  tuned = s.freq_hz;
+  tuned = hz;
   if (location.search.includes("demo")) { scopeOn = true; $("scopeoff").style.display = "none"; $("scopenote").textContent = "demo signals, not from the radio"; for (let i = 0; i < 75; i++) drawSweep(demoSweep(i)); }
-  else if (scopeOn && s.scope.sweep && s.scope.sweep.n !== lastSweep) { lastSweep = s.scope.sweep.n; drawSweep(s.scope.sweep); }
+  else if (scopeOn && s.scope.sweep && s.scope.sweep.n !== lastSweep) { lastSweep = s.scope.sweep.n; shownSweep = s.scope.sweep; drawSweep(s.scope.sweep); }
   facts.radio = s.menu || {}; drawFacts();
 }
 const facts = {radio: {}, tx: null};
