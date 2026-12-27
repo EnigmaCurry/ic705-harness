@@ -228,7 +228,7 @@ USB keying settings. It talks to the radio about five times a second and lets
 go of it in between, so `./ic705.py` commands work while the page is open
 (the link lamp shows BUSY while one runs).
 
-The page is one pane that fills the window and never scrolls; type, gauges and
+The page is one pane that fills the window and does not scroll; type, gauges and
 the scope grow and shrink with it. Ordinary, ultrawide and upright monitors
 show every panel. On a phone or in a small window the frequency and S-meter
 stay in view, and tabs choose which other panel to show with them (REF is the
@@ -236,8 +236,8 @@ reference); the COPY and KEYER tabs are there only while the radio is in CW. In 
 the clock is the radio's own, and UTC is under KEYER. On an upright phone the
 green link lamp alone means ONLINE, and what does not fit in the top strip is
 shortened (RECEIVE to RCV, ON AIR to TX). Text too
-long for its panel (the CW copy, presets, keyer memories) gets ‹ › page
-buttons.
+long for its panel (the CW copy, presets, keyer memories, the
+reference) scrolls inside it.
 
 ![On a phone: the CW copy, and a page of the reference](rig-phone.png)
 

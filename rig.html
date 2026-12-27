@@ -21,13 +21,13 @@
   * { box-sizing: border-box; }
 
   /* ---- layout ----
-     One pane that always fills the window and never scrolls. Everything is sized in rem, and the
+     One pane that always fills the window; the page itself never scrolls. Everything is sized in rem, and the
      rem follows the window. Four arrangements:
        compact  phones and small windows: the display stays, tabs choose the panel beside or below it
        tall     tablets and monitors on end: every panel, stacked
        wide     ordinary screens: every panel
        ultra    ultrawide monitors: every panel, around a large scope
-     Text that can outgrow its panel (presets, the restore log, keyer memories) gets page buttons. */
+     Text that can outgrow its panel (the CW copy, presets, keyer memories, the reference) scrolls inside it (.scrolls). */
   html { font-size: clamp(12px, min(3.6vw, 1.9vh), 20px); }
   html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--mono); overflow: hidden; overscroll-behavior: none; }
   body { position: fixed; inset: 0; touch-action: manipulation;
@@ -112,18 +112,13 @@
     background: repeating-linear-gradient(0deg, #ffffff06 0 1px, transparent 1px 3px),
                 linear-gradient(160deg, #ffffff10, transparent 35%); }
 
-  /* tabs (compact) and page buttons */
+  /* tabs (compact) and panels that scroll */
   .tabs { display: grid; gap: .3rem; }
   .tab { font: inherit; font-size: .75rem; font-weight: 700; letter-spacing: .02em; min-width: 0; min-height: 44px; padding: 0; cursor: pointer;
     color: var(--dim); background: #0d1114; border: 1px solid var(--edge); border-radius: .4rem; }
   .tab[aria-selected=true] { color: var(--amber); border-color: #5a4212; background: #1d1608; }
   .tab.bad { color: var(--red); border-color: #6a2622; }
-  .pager { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; color: var(--dim); }
-  .pager[hidden] { display: none; }
-  .pager button { font: inherit; font-size: 1rem; line-height: 1; width: 2.6rem; height: 1.7rem; cursor: pointer; color: var(--amber);
-    background: #1d1608; border: 1px solid #5a4212; border-radius: .3rem; }
-  .pager button:disabled { opacity: .3; cursor: default; }
-  .paged { overflow: hidden; }
+  .scrolls { overflow: hidden auto; overscroll-behavior: contain; padding-right: .4rem; scrollbar-width: thin; scrollbar-color: #46525c transparent; }
 
   /* top strip */
   .top { display: flex; align-items: center; gap: 1.4rem; }
@@ -272,7 +267,6 @@
   .copy .head { flex-wrap: wrap; row-gap: .3rem; }
   @media (max-width: 340px) {                   /* the tab says what it is; the room is for the buttons */
     .copy .head { gap: .3rem; } .copy .head > .label { display: none; } .copy .head .switch { padding: .3rem .4rem; letter-spacing: .02em; font-size: .72rem; }
-    .copy .pager button { width: 2rem; } .copy .pager { gap: .2rem; }
   }
   @media (max-width: 340px) and (orientation: landscape) { .compose { flex-wrap: wrap; } .compose input { flex-basis: 98%; } .compose .btn { flex: 1; } }
   .heard .station { color: #fff; font-weight: 700; }
@@ -460,22 +454,22 @@
   <section class="panel deck lamps"><span class="label">Functions</span><div class="fit fill"><div class="lampgrid" id="lamps"></div></div></section>
 
   <section class="panel deck presets">
-    <div class="head"><span class="label">Presets</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
-    <div class="paged fill" id="presets"></div>
-    <details class="glass" id="job"><summary id="jobhead"></summary><div class="paged" id="jobout"></div></details>
+    <div class="head"><span class="label">Presets</span></div>
+    <div class="scrolls fill" id="presets"></div>
+    <details class="glass" id="job"><summary id="jobhead"></summary><div class="scrolls" id="jobout"></div></details>
   </section>
 
   <section class="panel deck copy">
-    <div class="head"><span class="label">CW decoder</span><button class="switch" id="cqonly" aria-pressed="false" title="show only messages with a CQ">CQ ONLY</button><button class="switch" id="english" aria-pressed="false" title="a line under what is received that says it in plain English. A language model writes it: it can be wrong" hidden>ENGLISH</button><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
-    <div class="none" id="decoder"></div><div class="paged fill" id="copy"></div>
+    <div class="head"><span class="label">CW decoder</span><button class="switch" id="cqonly" aria-pressed="false" title="show only messages with a CQ">CQ ONLY</button><button class="switch" id="english" aria-pressed="false" title="a line under what is received that says it in plain English. A language model writes it: it can be wrong" hidden>ENGLISH</button></div>
+    <div class="none" id="decoder"></div><div class="scrolls fill" id="copy"></div>
     <div class="sent"></div>
     <form class="compose"><input maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CW TO SEND" aria-label="CW to send"><button type="button" class="clear" title="empty the box" aria-label="empty the box" hidden>×</button>
       <button type="button" class="btn tone" title="sound it on the radio without transmitting">TONE</button><button class="btn tx">TRANSMIT</button></form>
   </section>
 
   <section class="panel deck keyer">
-    <div class="head"><span class="label">Keyer memories</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
-    <div class="paged fill" id="keyerbody"><div id="keyer"></div><dl class="facts" id="facts"></dl></div>
+    <div class="head"><span class="label">Keyer memories</span></div>
+    <div class="scrolls fill" id="keyerbody"><div id="keyer"></div><dl class="facts" id="facts"></dl></div>
     <div class="sent" role="status"></div>
     <form class="compose"><input maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CW TO SEND" aria-label="CW to send"><button type="button" class="clear" title="empty the box" aria-label="empty the box" hidden>×</button>
       <button type="button" class="btn tone" title="sound it on the radio without transmitting">TONE</button><button class="btn tx">TRANSMIT</button></form>
@@ -498,8 +492,8 @@
   <span class="label">Data</span><div class="choices" id="datalist"></div>
 </dialog>
 <dialog id="channels">
-  <div class="head"><span class="label">Memory channel</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
-  <div class="paged" id="chlist"></div>
+  <div class="head"><span class="label">Memory channel</span></div>
+  <div class="scrolls" id="chlist"></div>
   <button class="choice" id="chvfo">VFO (NO CHANNEL)</button>
 </dialog>
 <dialog id="tune">
@@ -625,7 +619,7 @@ $("memname").onclick = () => {
     $("chlist").innerHTML = list.map((c, i) => `<button class="choice channel${i === now ? " now" : ""}"><small>${esc(c.ch)}</small><span>${esc(c.name) || (c.group === 100 ? "Call channel " + (c.channel + 1) : "—")}</span><small>${(c.freq_hz / 1e6).toFixed(3)} ${esc(c.mode)}${c.data ? "-D" : ""}</small></button>`).join("")
       || `<p class="none">No memory channel is in use.</p>`;
     [...$("chlist").querySelectorAll("button")].forEach((b, i) => b.onclick = () => channel(list[i].id));
-    $("channels").showModal(); $("chlist").scrollTop = 0; turnPages();
+    $("channels").showModal(); $("chlist").scrollTop = 0;
   }).catch(() => toast("No answer from the server."));
 };
 $("chvfo").onclick = () => channel("vfo");
@@ -784,12 +778,11 @@ $("scopebtn").onclick = () => post("/api/scope", {on: !scopeOn});
 const REFS = ["ref", "ref2", "ref3", "ref4"], EXTRAS = REFS.slice(1);
 for (const id of REFS) {
   const el = document.createElement("section"); el.className = `panel deck reference ${id}${id === "ref" ? "" : " extra"}`;
-  el.innerHTML = `<div class="head"><button class="switch refup" hidden></button><span class="label"></span><button class="switch refmore full" title="another reference panel beside this one" aria-label="another reference panel">+</button>
-    <span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div><div class="paged fill refbody"></div>`;
+  el.innerHTML = `<div class="head"><button class="switch refup" hidden></button><span class="label"></span><button class="switch refmore full" title="another reference panel beside this one" aria-label="another reference panel">+</button></div><div class="scrolls fill refbody"></div>`;
   $("tabs").before(el);
 }
 
-// ---- tabs (small windows) and page buttons ----
+// ---- tabs (small windows) ----
 const TABS = [["scope", "SCOPE"], ["copy", "COPY"], ["keyer", "KEYER"], ["meter", "METER"], ["knobs", "LEVELS"], ["lamps", "FUNCS"], ["presets", "PRESET"], ["ref", "REF"]];
 $("tabs").innerHTML = TABS.map(([id, label]) => `<button class="tab" role="tab" data-tab="${id}">${label}</button>`).join("");
 const CW_TABS = ["copy", "keyer"];       // these exist only while the radio is in CW
@@ -800,7 +793,6 @@ function drawTabs() {                    // a chosen CW tab gives way to the sco
   $("tabs").dataset.cw = cw; $("tabs").classList.toggle("nocw", !cw);
   document.body.dataset.tab = id;
   document.querySelectorAll(".tab").forEach(t => { t.hidden = !cw && CW_TABS.includes(t.dataset.tab); t.setAttribute("aria-selected", t.dataset.tab === id); });
-  turnPages();
 }
 function showTab(id) {
   chosenTab = id; drawTabs();
@@ -926,7 +918,6 @@ function layOut() {
   })(tree, [0, 0], [0, 0], [1, 0], [1, 0]);
   for (const key in dividers) if (!used.has(key)) { dividers[key].el.remove(); delete dividers[key]; }
   $("resetui").hidden = !l || !arranged[l.name] && !closed.length;
-  turnPages();
 }
 function treeAsShown(l) {                // a copy to change, with the shares as they are on the screen (fit may have changed some)
   const tree = copyOf(treeOf(l));
@@ -1049,32 +1040,6 @@ const roomChanged = new ResizeObserver(() => { if (layoutNow()) layOut(); });   
 for (const el of document.querySelectorAll(".rack, .rack > .top")) roomChanged.observe(el);
 addEventListener("storage", e => { if (e.key === "rig-closed" || e.key === "rig-layout") { readArranged(); layOut(); } });     // changed in another window, or in the mobile frame
 
-const PAGERS = [];
-function pager(panel, target) {          // target() is what the buttons page through now
-  const nav = document.querySelector(panel + " .pager"), [back, text, on] = nav.children;
-  const view = () => {                   // pages overlap by about a line, so that no line is only seen cut in half
-    const el = target(), step = Math.max(20, el.clientHeight - 1.5 * parseFloat(getComputedStyle(document.documentElement).fontSize));
-    const extra = el.scrollHeight - el.clientHeight;
-    return {el, step, extra, pages: extra > 2 ? 1 + Math.ceil(extra / step) : 1, page: Math.ceil((el.scrollTop - 1) / step)};
-  };
-  const update = () => {
-    const {el, pages, page} = view();
-    if (!el.clientHeight) return;        // its tab is not showing
-    nav.hidden = pages === 1;
-    text.textContent = `${page + 1}/${pages}`; back.disabled = page <= 0; on.disabled = page >= pages - 1;
-  };
-  const turn = by => { const {el, step, page} = view(); el.scrollTop = (page + by) * step; update(); };
-  back.onclick = () => turn(-1); on.onclick = () => turn(1);
-  PAGERS.push(update);
-}
-const turnPages = () => PAGERS.forEach(update => update());
-pager(".presets", () => $("job").open ? $("jobout") : $("presets"));
-pager(".keyer", () => $("keyerbody"));
-pager(".copy", () => $("copy"));
-for (const id of REFS) pager("." + id, () => panelOf(id).querySelector(".refbody"));
-pager("#channels", () => $("chlist"));
-$("job").addEventListener("toggle", turnPages);
-addEventListener("resize", turnPages);
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.dataset.tab));
 let firstTab = null; try { firstTab = localStorage.getItem("rig-tab"); } catch (e) { /* the scope, then */ }
 readArranged(); layOut();
@@ -1090,9 +1055,8 @@ function unlock(on) {
   canSend = !!on; document.body.classList.toggle("can-tx", canSend);
   for (const id of TX_LEVELS) document.querySelector(`.knob[data-id=${id}]`).classList.toggle("fixed", !canSend);
   for (const id of TX_FUNCS) $("l-" + id).classList.toggle("fixed", !canSend);
-  turnPages();
 }
-const sentNote = (text, bad) => { for (const el of document.querySelectorAll(".sent")) { el.classList.toggle("bad", bad); el.textContent = text; } turnPages(); };
+const sentNote = (text, bad) => { for (const el of document.querySelectorAll(".sent")) { el.classList.toggle("bad", bad); el.textContent = text; } };
 let previewing = false;
 function disarm() {
   if (previewing) { previewing = false; sentNote("", false); }
@@ -1205,10 +1169,17 @@ function drawCopy() {
     // of our own sending, what was really sent, with what the decoder missed marked, and its version below
     const words = copyHtml(m.sent || m.text, new Set(m.wrong)) + (m.wrong ? `<small title="what the decoder made of our own signal">${m.text ? "decoded: " + esc(m.text) : "nothing was decoded"}</small>` : "") + meaning(m);
     const at = new Date(m.id), time = at.toTimeString().slice(0, 5), today = at.toDateString() === new Date().toDateString();
-    return `<div class="heard ${esc(m.kind)}${live ? " live" : ""}"><time title="${esc(at.toLocaleString())}">${today ? "" : `${at.getMonth() + 1}/${at.getDate()} `}${time} ${esc(m.freq || "")}</time><i>${{rx: "RX", tx: "TX", sidetone: "TONE"}[m.kind] || ""}</i><span class="text">${words}</span></div>`;
+    return `<div class="heard ${esc(m.kind)}${live ? " live" : ""}" data-id="${esc(m.id)}"><time title="${esc(at.toLocaleString())}">${today ? "" : `${at.getMonth() + 1}/${at.getDate()} `}${time} ${esc(m.freq || "")}</time><i>${{rx: "RX", tx: "TX", sidetone: "TONE"}[m.kind] || ""}</i><span class="text">${words}</span></div>`;
   }).join("") || `<p class="none">${only && copied.length ? "No CQ in the copy yet." : "Nothing copied yet."}</p>`;
-  if (html !== copyDrawn) { copyDrawn = html; $("copy").innerHTML = html; }     // redrawing would drop what is selected there
-  turnPages(); askEnglish(list);
+  if (html !== copyDrawn) {              // redrawing would drop what is selected there
+    // Scrolled down, the message being read stays where it is while new ones arrive above it.
+    const box = $("copy"), top = box.getBoundingClientRect().top, away = el => el.getBoundingClientRect().top - top;
+    const read = box.scrollTop > 0 && [...box.children].find(el => el.getBoundingClientRect().bottom > top), id = read && read.dataset.id, was = read && away(read);
+    copyDrawn = html; box.innerHTML = html;
+    const same = id && box.querySelector(`[data-id="${id}"]`);
+    if (same) box.scrollTop += away(same) - was;
+  }
+  askEnglish(list);
 }
 function loadCopy(n) {
   if (n === undefined || n === copyN) return;
@@ -1266,7 +1237,6 @@ function drawRef(id, top) {
 }
 function runTools(id) {                  // works out what the tools on this panel's page show
   for (const el of panelOf(id).querySelectorAll(".tool")) TOOLS[el.dataset.tool].run(el, id);
-  turnPages();
 }
 const drawRefs = () => REFS.forEach(id => drawRef(id));
 function openRef(id, path) {
@@ -1444,7 +1414,6 @@ function drawPresets(list) {
     <button class="btn" data-name="${esc(p.name)}">LOAD</button>
     <p>${esc(p.summary)} · saved ${esc(p.saved.slice(0, 16).replace("T", " "))}${p.memories ? " · " + p.memories + " memory channels" : ""}<br>${esc(p.note)}</p></div>`).join("")
     || `<p class="label" style="white-space:normal">no presets yet: ./ic705.py preset save NAME</p>`;
-  turnPages();
   document.querySelectorAll("#presets .btn").forEach(b => b.onclick = () => {
     if (armed !== b) {              // first press arms, second press loads
       if (armed) { armed.classList.remove("arm"); armed.textContent = "LOAD"; }
@@ -1506,7 +1475,7 @@ function render(s) {
   document.body.classList.toggle("offline", !online && s.link !== "busy");
   drawClock(online || s.link === "busy" ? s.clock : null);      // an old time would pass for the right one
   showJob(s.job); showSending(s); loadCopy(s.copy_n === undefined ? undefined : s.copy_n + "/" + s.english_n);
-  if ($("decoder").textContent !== (s.decoder || "")) { $("decoder").textContent = s.decoder || ""; turnPages(); }
+  if ($("decoder").textContent !== (s.decoder || "")) { $("decoder").textContent = s.decoder || ""; }
   if (s.freq_hz == null) { showFreq(null); return; }
   const onair = $("onair"); const cw = sending && s.sending.how === "tx";      // (the radio itself cannot be asked meanwhile)
   onair.className = "onair " + (cw || online && s.tx ? "tx" : online ? "rx" : ""); fitOnair(cw ? "■ STOP" : !online ? (sending ? "SIDETONE" : "STANDBY") : s.tx ? "ON AIR" : "RECEIVE");
@@ -1556,7 +1525,6 @@ function drawFacts() {
   $("facts").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")
     + [["Supply", facts.supply], ["UTC", new Date().toISOString().slice(11, 16)]].map(([k, v]) =>      // where the top strip has no room for them
       `<dt class="compact">${k}</dt><dd class="compact">${esc(v || "—")}</dd>`).join("");
-  turnPages();
 }
 function loadInfo() {
   fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; fitOnair(); facts.tx = info.tx_limits; unlock(info.transmit); canEnglish = !!info.english; drawEnglish(); drawCopy(); drawPresets(info.presets); drawFacts(); drawRefs(); }).catch(() => {});
@@ -1612,7 +1580,7 @@ function showDevice(on) {
     lost = true;                         // on return, ask again for what changed meanwhile
     const f = document.createElement("iframe"); f.title = "the rig page at mobile size"; f.src = "/" + location.search;
     $("phone").append(f); placeDevice();
-  } else { start(); turnPages(); }
+  } else start();
 }
 $("tomobile").onclick = () => showDevice(true);
 $("devclose").onclick = () => showDevice(false);
