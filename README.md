@@ -186,6 +186,17 @@ scope, so do that only on a network you trust. A firewall on this machine must
 let port 7050 in. To open the page by a name instead of an address, list the
 name under `names` in `[web]`.
 
+To run it all the time (it is not part of the container):
+
+```
+cp systemd/ic705-web.service ~/.config/systemd/user/     # check the path and --host in it
+systemctl --user daemon-reload
+systemctl --user enable --now ic705-web
+```
+
+It reads `rig.html` and the presets as they are now; after a change to the
+Python files, `systemctl --user restart ic705-web`.
+
 `http://127.0.0.1:7050/?demo` draws made-up signals on the scope, to see what
 it looks like on a quiet band.
 
