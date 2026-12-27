@@ -1,11 +1,11 @@
 {
  "name": "bkg",
- "saved": "2026-12-26T12:39:24-07:00",
- "note": "Brass Knuckle Gang: 144.025 CW calling frequency, 500 Hz, squelch open, NR off, 50% power, semi break-in, 20 wpm, BKG keyer memories, scope closed so the BKG memory name shows; sidetone and beeps in the USB audio so recordings have both sides; all memory channels",
+ "saved": "2026-12-26T22:29:01-07:00",
+ "note": "Brass Knuckle Gang: 144.025 CW calling frequency, 500 Hz, squelch open, NR off, 50% power, semi break-in, 20 wpm, BKG keyer memories, scope closed so the BKG memory name shows; scope in centre mode, +/-5 kHz span; sidetone and beeps in the USB audio so recordings have both sides; all memory channels",
  "summary": "144.025000 MHz CW",
  "skip": {
   "1a050165": "looks like the date",
-  "1a050166": "the time, next to the date"
+  "1a050166": "changes by itself"
  },
  "state": {
   "2500": "0050024401",
@@ -72,8 +72,8 @@
   "2101": "00",
   "2102": "00",
   "2710": "00",
-  "271400": "01",
-  "271500": "0025000000",
+  "271400": "00",
+  "271500": "0050000000",
   "271600": "01",
   "271700": "00",
   "271900": "000000",
@@ -240,7 +240,7 @@
   "1a050162": "02",
   "1a050164": "00",
   "1a050165": "20261226",
-  "1a050166": "1239",
+  "1a050166": "2228",
   "1a050167": "01",
   "1a050168": "74696d652e6e6973742e676f76202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020",
   "1a050169": "01",
