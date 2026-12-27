@@ -331,6 +331,12 @@ while it is `false`, `!tx` is refused for everyone and nothing in the room can
 change that. With it `true`, only the Matrix IDs under `operators` can use
 `!tx`. Messages from before the bot started are never acted on.
 
+The room is not told each time the bridge starts, only of what goes wrong: the
+decoder stopping, the radio switched off or unplugged, a message that was not
+sent, an error in the bridge or the assistant, and, after a restart, which
+part of the harness stopped (`web stopped (exit 1)`). An error that repeats is
+said once.
+
 Setting up:
 
 1. Make a Matrix account for the bot and put its access token in

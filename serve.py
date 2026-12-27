@@ -53,6 +53,7 @@ def main(argv=None):
         while True:
             for name, p in running.items():
                 if p.poll() is not None:
+                    copylog.failed(f"{name} stopped (exit {p.returncode})")
                     sys.exit(f"{name} stopped (exit {p.returncode}); stopping the rest.")
             time.sleep(0.5)
     except KeyboardInterrupt:

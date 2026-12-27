@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -273,9 +274,12 @@ class Bridge:
                         kind, who, text = self.asks.get()
                         told = f"Received CW{who}: `{text}`"
                     reply = self.agent.turn(told + "\nGive the operator a hint, or say " + "NONE.", shell=False)
+                    self.states["hints"] = None
             except Exception as e:      # the assistant is an extra: the bridge goes on without it
                 reply = f"The assistant could not answer: {e}" if kind == "chat" else None
                 print(f"assistant: {e}", file=sys.stderr, flush=True)
+                if kind == "cw":
+                    self.note("hints", str(e), f"The assistant could not give a hint: {e}")
             if reply:
                 found = re.search(r"Hint:\s*`([^`]+)`", reply)
                 self.hint = (" ".join(found.group(1).split()), time.monotonic()) if found else self.hint
@@ -312,6 +316,17 @@ class Bridge:
         self.states[what] = state
         if state != before and not (quiet_first and before is None):
             self.say(text)
+
+    def keep_running(self, job, again=60):
+        """Run one of the bridge's jobs. If it fails the room hears of it, once for each error, and it is tried again."""
+        while not self.stopping.is_set():
+            try:
+                return job()
+            except Exception as e:
+                traceback.print_exc()
+                error = f"{type(e).__name__}: {e}"
+                self.note(job.__name__, error, f"Error in the bridge ({job.__name__}): {error}")
+                self.stopping.wait(again)
 
     def power(self):
         """Tell the room when the radio is switched off or unplugged, and when it is back."""
@@ -419,7 +434,10 @@ class Bridge:
             jobs.append(self.assistant)
             print(f"assistant: {self.agent.cfg['model']} at {self.agent.cfg['base_url']}", flush=True)
         for job in jobs:
-            threading.Thread(target=job, daemon=True).start()
+            threading.Thread(target=self.keep_running, args=(job,), daemon=True).start()
+        error = copylog.failure()       # a start is not news in the room, but why the last run died is
+        if error:
+            self.say(f"The harness restarted after an error: {error}. Its log says more.")
         since, wait = None, 1
         try:
             while not self.stopping.is_set():

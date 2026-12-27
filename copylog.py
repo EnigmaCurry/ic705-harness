@@ -87,6 +87,35 @@ def status():
     return {"what": "gone", "ok": False, "text": "The decoder (decoder.py) is not running, so nothing is copied."}
 
 
+def failed(text):
+    """serve.py is stopping because of this error; the Matrix bridge tells the room after the restart."""
+    try:
+        replace(folder() / "failed.json", json.dumps({"t": time.time(), "text": text}) + "\n")
+    except OSError:
+        pass
+
+
+def failure():
+    """The error the last run stopped with, once; None if there was none. The same one again within
+    an hour is not news: a part that cannot start fails every few seconds."""
+    try:
+        f = json.loads((folder() / "failed.json").read_text())
+        text, t, told = f["text"], f["t"], f.get("told", False)
+        if told or time.time() - t > 600:
+            return None
+        replace(folder() / "failed.json", json.dumps({**f, "told": True}) + "\n")
+        try:
+            before = json.loads((folder() / "failed-told.json").read_text())
+            if before["text"] == text and time.time() - before["t"] < 3600:
+                return None
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        replace(folder() / "failed-told.json", json.dumps({"t": time.time(), "text": text}) + "\n")
+        return text
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def sending(how, seconds):
     """We send now ("tx" or "sidetone"), for at most this long; 0 seconds: we are done."""
     if not folder().is_dir():

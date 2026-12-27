@@ -1118,6 +1118,28 @@ class MatrixBridge(unittest.TestCase):
             time.sleep(0.05)
         self.fail(f"the room only heard: {self.home.said}")
 
+    def test_the_room_hears_why_the_last_run_stopped_once(self):
+        copylog.failed("web stopped (exit 1)")
+        self.start()
+        self.said(lambda s: any("restarted after an error: web stopped (exit 1)" in x for x in s))
+        self.assertIsNone(copylog.failure())            # told
+        copylog.failed("web stopped (exit 1)")
+        self.assertIsNone(copylog.failure())            # the same again soon after
+        copylog.failed("recorder stopped (exit 1)")
+        self.assertEqual(copylog.failure(), "recorder stopped (exit 1)")
+
+    def test_a_job_that_fails_is_reported_once_and_tried_again(self):
+        self.start()
+        tries = []
+
+        def relay():
+            tries.append(1)
+            if len(tries) < 3:
+                raise ValueError("broken")
+        self.bridge.keep_running(relay, again=0.01)
+        self.assertEqual(len(tries), 3)
+        self.assertEqual([x for x in self.home.said if "Error in the bridge" in x], ["Error in the bridge (relay): ValueError: broken"])
+
     def test_operator_message_is_keyed(self):
         self.start(transmit=True)
         self.home.incoming.append(("@op:test", "this is just chat, not for the radio"))
