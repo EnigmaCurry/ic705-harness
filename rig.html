@@ -225,6 +225,8 @@
   .corner { cursor: nwse-resize; } .corner[data-x="1"][data-y="-1"], .corner[data-x="-1"][data-y="1"] { cursor: nesw-resize; }
   /* the corners lie under the frame, so that they cover nothing in it */
   #phone iframe { position: relative; z-index: 1; }
+  .framed.dim { background: #000; } .dim .corner { display: none; } .dim #phone { box-shadow: 0 0 0 1px #14181c; }
+  .dim .devbar { opacity: .3; } .dim .devbar:hover, .dim .devbar:focus-within:has(:focus-visible) { opacity: .7; }
 
   /* the copy log: newest first */
   .heard { display: grid; grid-template-columns: auto auto 1fr; gap: 0 .6rem; align-items: baseline; padding: .28rem 0; border-bottom: 1px solid #1c2227; line-height: 1.35; }
@@ -402,7 +404,7 @@
 </div>
 
 <div id="device">
-  <div class="devbar"><span class="label">Mobile size</span><b id="devsize"></b><button class="switch" id="devturn">ROTATE</button><button class="switch" id="devclose">FULL SIZE</button></div>
+  <div class="devbar"><span class="label">Mobile size</span><b id="devsize"></b><button class="switch" id="devturn">ROTATE</button><button class="switch" id="devdim" aria-pressed="false" title="only the frame, on black">DIM</button><button class="switch" id="devclose">FULL SIZE</button></div>
   <div id="stage"><div id="phone">
     <button class="corner" data-x="-1" data-y="-1" aria-label="resize from the top left"></button><button class="corner" data-x="1" data-y="-1" aria-label="resize from the top right"></button>
     <button class="corner" data-x="-1" data-y="1" aria-label="resize from the bottom left"></button><button class="corner" data-x="1" data-y="1" aria-label="resize from the bottom right"></button>
@@ -950,7 +952,7 @@ function start() {
 }
 
 // ---- mobile size: the page in a frame of its own, while this one rests ----
-const nested = self !== top, device = {on: false, w: 390, h: 844};
+const nested = self !== top, device = {on: false, w: 390, h: 844, dim: false};
 document.body.classList.toggle("nested", nested);
 try { Object.assign(device, JSON.parse(localStorage.getItem("rig-device"))); } catch (e) { /* the usual size, then */ }
 const keepDevice = () => { try { localStorage.setItem("rig-device", JSON.stringify(device)); } catch (e) { /* not remembered, then */ } };
@@ -965,9 +967,13 @@ function placeDevice() {
   s.left = Math.floor(($("stage").clientWidth - w) / 2) + "px"; s.top = Math.floor(($("stage").clientHeight - h) / 2) + "px";
   $("devsize").textContent = `${w} × ${h}`;
 }
+function drawDim() {
+  document.body.classList.toggle("dim", device.on && device.dim);
+  $("devdim").classList.toggle("on", device.dim); $("devdim").setAttribute("aria-pressed", device.dim);
+}
 function showDevice(on) {
   device.on = on; keepDevice(); disarm();
-  document.body.classList.toggle("framed", on);
+  document.body.classList.toggle("framed", on); drawDim();
   const old = $("phone").querySelector("iframe"); if (old) old.remove();
   if (on) {
     clearTimeout(retry); if (events) events.close();
@@ -979,6 +985,7 @@ function showDevice(on) {
 $("tomobile").onclick = () => showDevice(true);
 $("devclose").onclick = () => showDevice(false);
 $("devturn").onclick = () => { [device.w, device.h] = [device.h, device.w]; keepDevice(); placeDevice(); };
+$("devdim").onclick = () => { device.dim = !device.dim; keepDevice(); drawDim(); };
 addEventListener("resize", placeDevice);
 document.querySelectorAll(".corner").forEach(c => {
   const dx = +c.dataset.x, dy = +c.dataset.y; let from = null;
