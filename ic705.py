@@ -1386,6 +1386,15 @@ def cmd_qso(args, cfg):
             qso.describe(args.id, model)
         except agent.AgentError as e:
             sys.exit(f"Not described: {e}")
+    if args.action == "export":
+        import share
+        try:
+            made = share.export(qso.load(args.id), args.out)
+        except share.ShareError as e:
+            sys.exit(f"Not exported: {e}")
+        print(f"{made['file']}\n{made['bytes'] / 1e6:.1f} MB: {made['seconds'] / 60:.0f} min of audio, {made['messages']} messages, "
+              f"{made['timed']:.0%} of the letters found in the recording")
+        return made
     q = qso.shown(qso.load(args.id))
     q["audio_path"] = str(qso.audio_path(args.id) or "") or None
     print(q["title"])
@@ -2018,9 +2027,10 @@ def main(argv=None):
     sp.add_argument("--wav", action="store_true", help="put a WAV header in front, for programs that want one")
     sp.add_argument("--latency-ms", type=int, default=100, help="how much audio is delivered at a time (default 100)")
     add("listen", cmd_listen, "play receive audio on the default output").add_argument("--seconds", type=float)
-    sp = add("qso", cmd_qso, "the archive of contacts: list them, show one, or have the model describe it again")
-    sp.add_argument("action", nargs="?", choices=("list", "show", "describe"), default="list")
+    sp = add("qso", cmd_qso, "the archive of contacts: list them, show one, have the model describe it again, or export one as a page to share")
+    sp.add_argument("action", nargs="?", choices=("list", "show", "describe", "export"), default="list")
     sp.add_argument("id", nargs="?", help="as list prints it")
+    sp.add_argument("--out", metavar="FILE.html", help="for export: where to write the page (default: share.html in the contact's folder)")
     add("analyze", cmd_analyze, "measure a recording").add_argument("path")
 
     sp = add("sweep", cmd_sweep, "S-meter across a frequency range")

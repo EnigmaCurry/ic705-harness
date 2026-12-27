@@ -600,9 +600,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():
             return self.send(403, {"error": "local use only"})
         if self.path.split("?")[0] == "/":
-            return self.send(200, (HERE / "rig.html").read_bytes(), "text/html; charset=utf-8")
+            return self.send(200, qso.page("rig.html").encode(), "text/html; charset=utf-8")
         if self.path.split("?")[0] == "/qso":
-            return self.send(200, (HERE / "qso.html").read_bytes(), "text/html; charset=utf-8")
+            return self.send(200, qso.page("qso.html").encode(), "text/html; charset=utf-8")
         if self.path == "/api/qso":
             return self.send(200, {"model": bool(qso.model_of(self.rig.cfg)),
                                    "contacts": [qso.shown(q, messages=False) for q in qso.everything()]})

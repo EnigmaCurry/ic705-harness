@@ -25,6 +25,7 @@ import ic705
 import matrix
 import procedure
 import qso
+import share
 import web
 
 
@@ -1141,6 +1142,8 @@ class WebPage(unittest.TestCase):
             copylog.add(id=int((at + n * 30) * 1000), t=at + n * 30 + 20, kind=kind, freq="7.030", text=text, done=True)
         [q] = qso.archive_new(qso.DEFAULTS, "N0CALL")
         self.assertIn(b"CONTACTS", self.get("/qso")[1])
+        for path in ("/", "/qso"):                                              # the shared code is put in
+            self.assertEqual(self.get(path)[1].count(b"function cwHtml("), 1)
         self.assertIn(b'href="/qso"', self.get("/")[1])
         listed = json.loads(self.get("/api/qso")[1])
         self.assertEqual((listed["model"], [c["id"] for c in listed["contacts"]]), (False, [q["id"]]))
@@ -1320,6 +1323,104 @@ class Contacts(unittest.TestCase):
         [q] = self.keep(self.contact())
         about = qso.understand(self.ANSWER.replace("W1AW", "K9XYZ"), q)
         self.assertEqual(about["call"], "W1AW")
+
+    def keyed(self, *overs, wpm=18):
+        """An archived contact with real keying: (when, kind, text) a piece. Returns it, and when each character began."""
+        import array
+        import math
+        import wave
+        dot, codes, spans, starts = 1.2 / wpm, share.morse(), [], []
+        for at, _, text in overs:
+            begins = []
+            for ch in text:
+                begins.append(at)
+                for x in codes.get(ch, ""):
+                    spans.append((at, at + dot * (3 if x == "-" else 1)))
+                    at = spans[-1][1] + dot
+                at += dot * (2 if ch != " " else 4)
+            starts.append(begins)
+        samples = array.array("h", bytes(2 * 8000 * int(at + 3)))
+        for a, b in spans:
+            for i in range(int(a * 8000), int(b * 8000)):
+                samples[i] = int(2000 * math.sin(i * 0.47))
+        messages = [{**self.msg(at, kind, text), "at": round(at + 1.5)} for at, kind, text in overs]
+        [q] = self.keep(self.contact())
+        with wave.open(str(qso.folder() / q["id"] / "audio.wav"), "wb") as w:
+            w.setparams((1, 2, 8000, 0, "NONE", ""))
+            w.writeframes(samples.tobytes())
+        q["messages"] = messages
+        qso.save(q)
+        return q, starts
+
+    OVERS = (2, "rx", "CQ CQ DE W1AW K"), (24, "tx", "W1AW DE N0CALL UR 599 RYAN"), (52, "rx", "RYAN NAME IS DUANE QTH? K")
+
+    def test_letters_are_timed_by_the_recording(self):
+        q, starts = self.keyed(*self.OVERS)
+        samples = share.samples_of(qso.audio_path(q["id"]))
+        heard = share.letters(share.keying(samples))
+        self.assertEqual("".join(ch or "?" for ch, _ in heard), "".join(t.replace(" ", "") for _, _, t in self.OVERS))
+        times = share.timed(q["messages"], heard, len(samples) / 8000)
+        for got, want, m in zip(times, starts, q["messages"]):
+            self.assertEqual(len(got), len(m["text"]) + 1)
+            self.assertEqual(got, sorted(got))
+            for ch, a, b in zip(m["text"], got, want):
+                if ch != " ":
+                    self.assertAlmostEqual(a, b, delta=0.1)
+        # nothing could be read: by the length of the Morse, one after the other
+        blind = share.timed(q["messages"], [], 80)
+        self.assertEqual(blind[0][0], q["messages"][0]["at"])
+        self.assertEqual(sum(blind, []), sorted(sum(blind, [])))
+        # the end of one over is not looked for in the next, which begins with the same word
+        gone = [h for h in heard if not 24 + 15 < h[1] < 52]
+        self.assertLess(share.timed(q["messages"], gone, 80)[1][-1], 52)
+
+    def test_prosigns_have_a_time_for_each_letter(self):
+        m = [{"kind": "tx", "text": "TU <SK>", "at": 1}]
+        self.assertEqual(len(share.timed(m, [], 10)[0]), len("TU SK") + 1)
+        self.assertEqual(share.lengths("<SK>"), [share.lengths("<SK>")[0]] * 2)
+
+    def test_our_own_sending_is_not_shown_as_theirs(self):
+        lost = self.msg(0, "tx", "", sent="WHERE R U BK", wrong=list(range(12)))
+        said = lambda *m: [x["text"] for x in share.without_echo(m)]
+        self.assertEqual(said(lost, self.msg(20, "rx", "HERE R U BK BK R R TU")), ["WHERE R U BK", "BK R R TU"])
+        self.assertEqual(said(lost, self.msg(20, "rx", "WHERE R U BK")), ["WHERE R U BK"])
+        self.assertEqual(said(lost, self.msg(20, "rx", "R R TU")), ["WHERE R U BK", "R R TU"])
+        copied = self.msg(0, "tx", "WHERE R U BK", sent="WHERE R U BK")
+        self.assertEqual(said(copied, self.msg(20, "rx", "WHERE R U BK OK")), ["WHERE R U BK", "WHERE R U BK OK"])     # they repeat it
+
+    def test_a_page_to_share(self):
+        import base64
+        q, _ = self.keyed(*self.OVERS)
+        q["about"] = {"title": "</script><b>x</b> {{audio}}", "summary": "s"}
+        q["trouble"] = "secret"
+        with unittest.mock.patch.object(share, "opus", lambda samples: b"sound"):
+            text, about = share.page(q)
+        self.assertEqual((about["messages"], about["timed"]), (3, 1.0))
+        self.assertIn("<title>&lt;/script&gt;&lt;b&gt;x&lt;/b&gt; {{audio}}</title>", text)
+        self.assertEqual(text.count("<b>x"), 0)
+        self.assertIn(base64.b64encode(b"sound").decode(), text)
+        self.assertNotIn("secret", text)
+        self.assertNotRegex(text, r'(src|href)="?https?:')
+        data = json.loads(re.search(r'id="data">(.*?)</script>', text, re.S).group(1))
+        self.assertEqual([m["text"] for m in data["messages"]], [t for _, _, t in self.OVERS])
+        self.assertTrue(any(r[0] == "QTH" for b in data["codes"]["blocks"] for r in b["rows"]))
+
+    def test_export_needs_audio_and_ffmpeg(self):
+        import shutil
+        [q] = self.keep(self.contact())
+        with self.assertRaisesRegex(share.ShareError, "no audio"):
+            share.export(q)
+        shutil.rmtree(qso.folder())
+        q, _ = self.keyed(*self.OVERS)
+        with unittest.mock.patch.object(share.shutil, "which", lambda name: None), self.assertRaisesRegex(share.ShareError, "ffmpeg"):
+            share.export(q)
+        if shutil.which("ffmpeg"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                ic705.main(["qso", "export", q["id"], "--json"])
+            made = json.loads(out.getvalue())
+            self.assertEqual(made["file"], os.path.realpath(qso.folder() / q["id"] / "share.html"))
+            self.assertLess(made["audio_bytes"], 16_000 * made["seconds"] / 4)      # a quarter of the WAV, at most
 
     def test_a_report_must_be_one(self):
         [q] = self.keep(self.contact())

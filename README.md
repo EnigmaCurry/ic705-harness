@@ -137,6 +137,7 @@ rig page (`[web]`) and the Matrix bridge (`[matrix]`). See
 
 ./ic705.py qso                       the archive of contacts: when, who, where, title
 ./ic705.py qso show ID               one of them, with its transcript and where its audio is
+./ic705.py qso export ID             one of them as a web page to give to a friend
 ./ic705.py qso describe ID           have the model write its title, summary and details again
 
 ./ic705.py sweep 7.000M 7.060M --step 500 [--csv f.csv]   S-meter by frequency
@@ -448,6 +449,17 @@ lists them too.
 - **EDIT** corrects any of it, and what you wrote stays when WRITE AGAIN asks the
   model anew. **DELETE** moves the contact to `recordings/qso/deleted/`: it is not found
   again, and to have it back move its folder up one.
+
+**To share one**, `./ic705.py qso export ID` makes a single HTML file (about 2 MB for ten
+minutes) that needs neither the harness nor the net: the recording as Opus, and
+the conversation, which appears letter by letter as it is heard, with the letter being sent and its
+Morse, and prosigns and Q codes marked and explained like in the CW DECODER panel. Tapping a letter plays from there, and
+`#t=93` after its address opens it at a moment. When each letter was sent is read from the keying in
+the recording (`share.py`); where a signal is too weak for that it is estimated. It is
+written to `share.html` in the contact's folder, or to `--out FILE.html`. It needs
+`ffmpeg`, which the container does not have: run it from the checkout. Ask Claude Code to "share
+the contact with W1AW" and it exports it and uploads it with its `publish` skill (see `AGENTS.md`).
+Older browsers do not play Opus in WebM: iPhones need iOS 17.4 or so.
 
 Each contact is a folder, `recordings/qso/ID/`, with `qso.json` and
 `audio.wav`. The copy log is trimmed in time; these are not.

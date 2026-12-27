@@ -28,6 +28,23 @@ operate the radio with them (`--json`, exit statuses). Python standard library o
   never commit it or an editor backup of it. `ic705.example.toml` is the one in
   git; a new setting goes in there, with its default.
 
+## Sharing a contact
+
+When the user asks to share, export or publish a contact (QSO):
+
+1. `./ic705.py qso list --json` finds its ID. If several fit, ask which.
+2. `./ic705.py qso export ID --json`, from the checkout and not in the container (it needs `ffmpeg`).
+   It gives `file`, one HTML page with the audio in it. `timed` is how much of the text was
+   found in the recording: under about 0.3 the letters are timed by estimate, so say so.
+3. Tell the user the title, summary, name and place that are on the page: the model wrote them, and they can be
+   wrong. They are corrected with EDIT at `/qso` on the rig page; then export again.
+4. If they asked to publish or share it (not only to export it), upload `file` with the `publish` skill: a temporary link, unless
+   they ask for one that lasts. Anyone with the link can read and hear it. Give them the link, and when it expires.
+   Exporting and publishing the same contact again replaces the page at the same link.
+
+No publish skill here: give them the file, which can be sent as it is. Never publish a
+contact unasked.
+
 ## Working on the code
 
 - `serve.py` starts the services; `decoder.py` copies CW into the log in
@@ -43,7 +60,9 @@ operate the radio with them (`--json`, exit statuses). Python standard library o
   the room. It gets no tools: keep that.
 - `qso.py` finds contacts in the copy log and keeps them in `recordings/qso/` (the user's: do not
   delete or edit any unless asked); `qso.html` is their page. Its model gets no tools either: keep that. What came off the
-  air, and what the model wrote, goes into the page as text, never as HTML.
+  air, and what the model wrote, goes into the page as text, or through `cwHtml`, which escapes it.
+- `cwmarks.js` marks up CW (prosigns, Q codes, calls) for `rig.html`, `qso.html` and `share.html`, which have it put in
+  where they say `// {{cwmarks.js}}`. `share.py` makes the page to share from `share.html`: one file, no requests to anywhere.
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command
   line, `web.py` and `rig.html` are the live rig page (it transmits
   only by running `ic705.py cw ... --tx`, never by its own CI-V, and only when

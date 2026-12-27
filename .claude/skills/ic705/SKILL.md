@@ -1,6 +1,6 @@
 ---
 name: ic705
-description: Operate the Icom IC-705 radio connected to this machine with ./ic705.py - read frequency, mode, meters and settings, change them, save and restore presets, record and measure receive audio, look for signals, look up past contacts, rehearse or send CW. Use when the user asks what the radio is doing or hearing, to tune or configure it, to find or record signals, or to transmit.
+description: Operate the Icom IC-705 radio connected to this machine with ./ic705.py - read frequency, mode, meters and settings, change them, save and restore presets, record and measure receive audio, look for signals, look up or share past contacts (QSOs), rehearse or send CW. Use when the user asks what the radio is doing or hearing, to tune or configure it, to find or record signals, or to transmit.
 ---
 
 # Operating the IC-705
@@ -86,6 +86,7 @@ is the radio's 0-255. In `status`, the plain `af`, `rf`, `sql`, `power` and
 | hear what is on frequency | `record FILE.wav --seconds 10 --json` gives levels and pitch |
 | decode CW from that | `code-smore receive --file FILE.wav`, if installed |
 | look up past contacts (QSOs) | `qso list --json`, then `qso show ID --json` (transcript, summary, `audio_path`) |
+| make a page of a contact to share | `qso export ID --json`, on the host from the checkout, not in the container; then see "Sharing a contact" in `AGENTS.md` |
 
 An empty `peaks` means nothing stood out over the noise. `median` is the noise floor.
 

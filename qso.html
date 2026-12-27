@@ -44,6 +44,9 @@
   #lines button { all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: .25em; } #lines button:focus-visible { outline: 2px solid var(--cyan); }
   #lines .tx { color: var(--red); } #lines .rx { color: var(--cyan); }
   #lines p { margin: 0; overflow-wrap: anywhere; }
+  /* the same marks as the CW decoder on the rig page */
+  .cq { color: #37f29a; font-weight: 700; } .station { color: #fff; font-weight: 700; } #lines u { color: var(--red); text-underline-offset: .2em; }
+  .prosign { color: #ff7ac6; font-weight: 700; cursor: help; } .prosign.one { text-decoration: overline; } .qcode { color: #6fa8ff; font-weight: 700; cursor: help; }
   .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.2rem 0; }
   #edit { display: grid; gap: .8rem; margin: 1rem 0; max-width: 44rem; } #edit label { display: grid; gap: .2rem; }
   #said { color: var(--red); margin: .6rem 0; } #said:empty { display: none; }
@@ -79,7 +82,8 @@
 </main>
 <script>
 "use strict";
-// What came off the air, and what the model made of it, is text from anybody: it goes in as text, never as HTML.
+// What came off the air, and what the model made of it, is text from anybody: it goes in as text, or through cwHtml, which escapes it.
+// {{cwmarks.js}}
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const FIELDS = { title: ["Title", 100], call: ["Call sign", 20], name: ["Name", 40], qth: ["QTH", 80], rst_sent: ["RST sent", 10], rst_received: ["RST received", 10],
@@ -136,7 +140,7 @@ function drawLines() {
     const li = el("li"), time = new Date(m.id).toLocaleTimeString([], { hour12: false });
     if (one.audio && m.at != null) { const b = el("button", time); b.title = "play from here"; b.onclick = () => play(m.at); li.append(b); }
     else li.append(el("span", time, "dim"));
-    const p = el("p", m.sent || m.text);
+    const p = el("p"); p.innerHTML = cwHtml(m.sent || m.text, new Set(m.wrong), Infinity, one.my_call || "");
     if (m.wrong) p.append(el("br"), el("small", m.text ? "decoded: " + m.text : "nothing was decoded"));
     li.append(el("span", m.kind.toUpperCase(), m.kind), p);
     return li;
@@ -193,7 +197,7 @@ $("again").onclick = async () => { $("again").disabled = true; $("again").textCo
 $("gone").onclick = () => { if (sure) { unsure(); change("delete", {}); } else { $("gone").textContent = "Really delete?"; sure = setTimeout(unsure, 4000); } };
 $("find").oninput = drawList;
 window.onhashchange = open;
-loadList().then(open);
+fetch("/api/reference").then(r => r.json()).then(readCodes).catch(() => {}).then(loadList).then(open);
 setInterval(() => { if (!document.hidden) loadList(); }, 20000);
 </script>
 </body>

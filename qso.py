@@ -29,6 +29,7 @@ import struct
 import sys
 import time
 from collections import Counter
+from pathlib import Path
 
 import agent
 import copylog
@@ -423,6 +424,12 @@ def model_of(cfg):
     """The settings of the model, or None if none is set up."""
     m = cfg.get("matrix", {}).get("agent", {})
     return m if m.get("base_url") and m.get("model") else None
+
+
+def page(name):
+    """One of our pages, with the code that marks up CW put into it."""
+    here = Path(__file__).resolve().parent
+    return (here / name).read_text().replace("// {{cwmarks.js}}", (here / "cwmarks.js").read_text(), 1)
 
 
 # -- the service ---------------------------------------------------------------
