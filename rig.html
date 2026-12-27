@@ -136,7 +136,7 @@
     .call { font-size: 1.3rem; } .onair { letter-spacing: .08em; padding-inline: .6rem; }
     #linkled.on:not(.amber):not(.red) + #link { position: absolute; clip-path: inset(50%); } }      /* the green lamp says ONLINE (a screen reader still does) */
 
-  .top.tight .stat:has(#utc) { display: none; }
+  .top.tight .stat:has(#rclock) { display: none; }
 
   /* main display */
   .rack .main { display: flex; }
@@ -327,8 +327,8 @@
     <div class="spacer"></div>
     <div class="stat"><span class="label">Link</span><span class="lamp"><i class="led" id="linkled"></i><b id="link">—</b></span></div>
     <div class="stat full"><span class="label">Supply</span><b id="supply">—</b></div>
-    <div class="stat"><span class="label">UTC</span><b id="utc">—</b></div>
-    <div class="stat full"><span class="label">Radio clock</span><b id="rclock">—</b></div>
+    <div class="stat full"><span class="label">UTC</span><b id="utc">—</b></div>
+    <div class="stat"><span class="label">Radio clock</span><b><span class="full" id="rdate"></span><span id="rclock">—</span></b></div>
     <button class="switch full" id="tomobile" title="show the page at the size of a phone; drag the corners to resize it">MOBILE</button>
     <button class="onair" id="onair">STANDBY</button>
   </section>
@@ -878,7 +878,7 @@ const SHORT = {RECEIVE: "RCV", STANDBY: "STBY", SIDETONE: "TONE", "ON AIR": "TX"
 let onairText = "STANDBY", onairFit = "";
 function fitOnair(text = onairText) {    // where the whole word would be cut off, a short one; if that is too, no clock
   onairText = text;
-  const el = $("onair"), top = el.parentElement, now = [text, $("link").textContent, $("call").textContent, $("utc").textContent.length, top.clientWidth].join("|");
+  const el = $("onair"), top = el.parentElement, now = [text, $("link").textContent, $("call").textContent, $("rclock").textContent.length, top.clientWidth].join("|");
   if (now === onairFit) return;          // measuring costs a layout: only when something changed
   const cut = () => el.getBoundingClientRect().right > top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
   onairFit = now; el.textContent = text; top.classList.remove("tight");
@@ -886,12 +886,17 @@ function fitOnair(text = onairText) {    // where the whole word would be cut of
   if (cut()) top.classList.add("tight");
 }
 addEventListener("resize", () => fitOnair());
+function drawClock(clock) {              // "2026-12-27 00:33", as the radio shows it; the date only where there is room
+  const [date, time] = (clock || " —").split(" ");
+  $("rdate").textContent = date && date + " "; $("rclock").textContent = time;
+}
 let refusals = null;                     // the number of the last refusal seen; one from before the page was opened is old news
 const LINK = {online: ["ONLINE", "on"], busy: ["BUSY", "on amber"], off: ["RADIO OFF", ""], unplugged: ["UNPLUGGED", ""], "no permission": ["NO ACCESS", "on red"], starting: ["…", ""]};
 function render(s) {
   const online = s.link === "online", [text, led] = LINK[s.link] || [s.link, ""];
   $("link").textContent = text; $("linkled").className = "led " + led;
   document.body.classList.toggle("offline", !online && s.link !== "busy");
+  drawClock(online || s.link === "busy" ? s.clock : null);      // an old time would pass for the right one
   showJob(s.job); showSending(s); loadCopy(s.copy_n);
   if ($("decoder").textContent !== (s.decoder || "")) { $("decoder").textContent = s.decoder || ""; turnPages(); }
   if (s.freq_hz == null) { showFreq(null); return; }
@@ -919,7 +924,6 @@ function render(s) {
     bar("vd", s.volts / 16, s.volts.toFixed(1) + " V"); bar("id", s.amps / 4, s.amps.toFixed(2) + " A");
     facts.supply = $("supply").textContent = (s.battery ? "BATT " : "EXT ") + s.volts.toFixed(1) + " V";
   }
-  facts.clock = $("rclock").textContent = s.clock || "—";
   for (const [id] of KNOBS) if (s.levels && id in s.levels) knob(id, shown("level:" + id, s.levels[id]));
   drawLamps(s);
   if (s.keyer && JSON.stringify(s.keyer) !== keyerSeen) {      // redrawing would drop what is selected there
@@ -940,7 +944,7 @@ function drawFacts() {
   const rows = Object.entries(facts.radio);
   if (facts.tx) rows.push(["Harness TX limits", `${facts.tx.max_power_pct}% power · ${facts.tx.max_seconds} s · SWR ${facts.tx.max_swr}`]);
   $("facts").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")
-    + [["Supply", facts.supply], ["Radio clock", facts.clock]].map(([k, v]) =>      // where the top strip has no room for them
+    + [["Supply", facts.supply], ["UTC", new Date().toISOString().slice(11, 16)]].map(([k, v]) =>      // where the top strip has no room for them
       `<dt class="compact">${k}</dt><dd class="compact">${esc(v || "—")}</dd>`).join("");
   turnPages();
 }
@@ -957,7 +961,7 @@ function listen() {
   events.onopen = () => { if (lost) { lost = false; loadInfo(); } };       // back: what was missed, too
   events.onerror = () => {
     lost = true;
-    $("link").textContent = "NO SERVER"; fitOnair(); $("linkled").className = "led on red"; document.body.classList.add("offline");
+    $("link").textContent = "NO SERVER"; drawClock(null); fitOnair(); $("linkled").className = "led on red"; document.body.classList.add("offline");
     if (events.readyState === EventSource.CLOSED) retry = setTimeout(listen, 5000);     // the browser gave up: we do not
   };
 }

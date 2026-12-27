@@ -171,7 +171,8 @@ The page is one pane that fills the window and never scrolls; type, gauges and
 the scope grow and shrink with it. Ordinary, ultrawide and upright monitors
 show every panel. On a phone or in a small window the frequency and S-meter
 stay in view, and tabs choose which other panel to show with them; the COPY
-and KEYER tabs are there only while the radio is in CW. On an upright phone the
+and KEYER tabs are there only while the radio is in CW. In a small window
+the clock is the radio's own, and UTC is under KEYER. On an upright phone the
 green link lamp alone means ONLINE, and what does not fit in the top strip is
 shortened (RECEIVE to RCV, ON AIR to TX). Text too
 long for its panel (the CW copy, presets, keyer memories) gets ‹ › page
