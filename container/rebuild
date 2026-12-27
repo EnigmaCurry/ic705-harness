@@ -4,7 +4,7 @@
 #   container/rebuild            from GitHub: the latest pushed harness and code-smore
 #   container/rebuild --local    from the checkouts on this machine, as they are now
 #                                (uncommitted changes included; files git ignores,
-#                                such as matrix.toml and recordings, are left out)
+#                                such as ic705.toml and recordings, are left out)
 #
 # Other repositories or branches: HARNESS_REPO, HARNESS_REF, CODE_SMORE_REPO,
 # CODE_SMORE_REF. For --local, CODE_SMORE_DIR if code-smore is not beside the harness.

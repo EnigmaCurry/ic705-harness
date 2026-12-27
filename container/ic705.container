@@ -5,12 +5,11 @@
 #   systemctl --user daemon-reload && systemctl --user start ic705
 #   journalctl --user -u ic705 -f
 #
-# It runs the recorder (signals only, suspended while the radio is off) and
-# the Matrix bridge. Do not run it together with ic705-record.service and
-# ic705-matrix.service: they do the same two jobs outside a container.
+# It runs what is enabled in ic705.toml: the recorder, the CW decoder, the rig
+# page and the Matrix bridge (see serve.py). Do not also run them outside it.
 
 [Unit]
-Description=IC-705 harness in a container: recorder and Matrix bridge
+Description=IC-705 harness in a container
 After=pipewire.service wireplumber.service network-online.target
 Wants=pipewire.service
 
@@ -28,13 +27,16 @@ Volume=/dev:/dev:rslave
 # The radio's sound card, through your PipeWire.
 Volume=%t/pipewire-0:/run/pipewire/pipewire-0
 Environment=XDG_RUNTIME_DIR=/run/pipewire
-# Settings, from your checkout (the Matrix bot's token is in matrix.toml), and
-# where recordings go. After editing either file: systemctl --user restart ic705
+# The rig page listens on this machine's own addresses ([web] host).
+Network=host
+# Settings and presets, from your checkout, and where recordings go. After
+# editing ic705.toml: systemctl --user restart ic705
 # %h is your home directory; change these if the checkout lives elsewhere.
-Volume=%h/git/vendor/enigmacurry/ic705-harness/matrix.toml:/config/matrix.toml:ro
 Volume=%h/git/vendor/enigmacurry/ic705-harness/ic705.toml:/config/ic705.toml:ro
-Environment=IC705_CONFIG=/config/ic705.toml
+Volume=%h/git/vendor/enigmacurry/ic705-harness/presets:/presets
 Volume=%h/git/vendor/enigmacurry/ic705-harness/recordings:/recordings
+# Time to stop a transmission properly.
+StopTimeout=20
 
 [Service]
 Restart=always

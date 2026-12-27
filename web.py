@@ -16,6 +16,7 @@ apply; it has no way of its own to key the radio.
 """
 
 import argparse
+import errno
 import json
 import os
 import queue
@@ -30,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import civ
+import copylog
 import ic705
 from civ import CivError
 
@@ -96,7 +98,7 @@ class Rig:
     # -- the radio -----------------------------------------------------------
 
     def connect(self):
-        path = self.port_path or self.cfg.get("port") or civ.find_port()
+        path = self.port_path or os.environ.get("IC705_PORT") or self.cfg.get("port") or civ.find_port()
         if not path:
             raise CivError("no IC-705 serial port")
         port = civ.Port(path, lock_timeout=0.2)
@@ -313,6 +315,21 @@ class Rig:
         if self.radio and self.scope_on and self.radio.port.acquire(2):
             self.set_scope(False)
 
+    # -- the copy log --------------------------------------------------------
+
+    def watch_copy(self):
+        """Tell the page when there is new copy; it then asks for /api/copy."""
+        while True:
+            try:
+                n = int(copylog.path().stat().st_mtime * 1000)
+            except OSError:
+                n = 0
+            status = copylog.status()
+            trouble = "" if status["ok"] else status["text"]
+            if (n, trouble) != (self.state.get("copy_n"), self.state.get("decoder")):
+                self.publish(copy_n=n, decoder=trouble)
+            time.sleep(0.3)
+
     # -- sending CW ----------------------------------------------------------
 
     def send_cw(self, text, how):
@@ -381,6 +398,38 @@ class Rig:
         return True
 
 
+def no_tx_process(client, server):
+    """Does this connection come from a program that is kept from transmitting
+    (IC705_NO_TX=1), such as the Matrix room's assistant? True if the process at
+    the other end, or one it was started by, has that set. False if it does not,
+    or is not on this machine or not ours to look at."""
+    want = [socket.inet_aton(ip)[::-1].hex().upper() + f":{port:04X}" for ip, port in (client, server)]
+    try:
+        with open("/proc/net/tcp") as f:
+            inode = next((p[9] for p in map(str.split, f) if p[1:3] == want), None)
+    except OSError:
+        return False
+    if inode in (None, "0"):
+        return False
+    link = f"socket:[{inode}]"
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            if not any(os.readlink(fd) == link for fd in (proc / "fd").iterdir()):
+                continue
+        except OSError:
+            continue                # gone, or not ours
+        pid = int(proc.name)
+        while pid > 1:
+            try:
+                if any(v.startswith(b"IC705_NO_TX=") and v != b"IC705_NO_TX="
+                       for v in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")):
+                    return True
+                pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+            except (OSError, ValueError):
+                break
+    return False
+
+
 class Handler(BaseHTTPRequestHandler):
     rig = None
 
@@ -417,6 +466,8 @@ class Handler(BaseHTTPRequestHandler):
             cfg = self.rig.cfg
             return self.send(200, {"callsign": ic705.callsign(cfg), "tx_limits": cfg["tx"], "transmit": self.rig.transmit,
                                    "presets": self.rig.presets()})
+        if self.path == "/api/copy":
+            return self.send(200, copylog.read(100))
         if self.path == "/api/state":
             return self.send(200, self.rig.state)
         if self.path == "/api/events":
@@ -441,6 +492,8 @@ class Handler(BaseHTTPRequestHandler):
         # site, and the browser will not let a script there add it.
         if not self.local() or self.headers.get("X-Rig") != "1":
             return self.send(403, {"error": "local use only"})
+        if no_tx_process(self.client_address, self.connection.getsockname()):
+            return self.send(403, {"error": "not for a program that may not transmit (IC705_NO_TX)"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         except ValueError:
@@ -503,7 +556,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--host", default=cfg.get("web", {}).get("host", "127.0.0.1"),
                    help="address to listen on; 0.0.0.0 opens the page to your network (default: host in [web] of ic705.toml, or this machine only)")
-    p.add_argument("--port", type=int, default=7050)
+    p.add_argument("--port", type=int, default=cfg.get("web", {}).get("port", 7050))
     p.add_argument("--serial", help="serial port (default: found by USB name)")
     p.add_argument("--transmit", action="store_true", default=bool(cfg.get("web", {}).get("transmit")),
                    help="let the page send CW and change transmit settings (default: transmit in [web] of ic705.toml, or not)")
@@ -511,7 +564,17 @@ def main(argv=None):
     rig = Rig(cfg, args.serial, args.transmit)
     Handler.rig = rig
     threading.Thread(target=rig.run, daemon=True).start()
-    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    threading.Thread(target=rig.watch_copy, daemon=True).start()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # leaves by the `finally` below
+    while True:
+        try:
+            server = ThreadingHTTPServer((args.host, args.port), Handler)
+            break
+        except OSError as e:
+            if e.errno != errno.EADDRNOTAVAIL:
+                raise
+            print(f"{args.host} is not an address of this machine yet; trying again in 10 s", flush=True)     # a VPN still starting
+            time.sleep(10)
     server.daemon_threads = True
     open_to_all = args.host in ("0.0.0.0", "")
     print(f"IC-705 rig page: http://{'127.0.0.1' if open_to_all else args.host}:{args.port}  (Ctrl-C to stop)", flush=True)
@@ -524,6 +587,7 @@ def main(argv=None):
     except KeyboardInterrupt:
         pass
     finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)       # once is enough: let it put the radio back in receive
         rig.stop()
 
 

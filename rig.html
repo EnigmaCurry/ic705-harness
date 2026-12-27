@@ -39,13 +39,14 @@
   .top { grid-area: top; } .main { grid-area: main; } .tabs { grid-area: tabs; }
   .deck { grid-area: deck; }
   body:not([data-tab=scope]) .scope, body:not([data-tab=meter]) .meter, body:not([data-tab=knobs]) .knobs,
-  body:not([data-tab=lamps]) .lamps, body:not([data-tab=presets]) .presets, body:not([data-tab=keyer]) .keyer { display: none; }
+  body:not([data-tab=lamps]) .lamps, body:not([data-tab=presets]) .presets, body:not([data-tab=keyer]) .keyer,
+  body:not([data-tab=copy]) .copy { display: none; }
   .full { display: none !important; }            /* shown only where there is room for every panel */
 
   @media (orientation: landscape) {              /* compact, on its side */
     html { font-size: clamp(12px, min(1.8vw, 3.3vh), 20px); }
     .rack { grid-template: "top top" auto "main deck" minmax(0, 1fr) "tabs deck" auto / minmax(0, 5fr) minmax(0, 6fr); }
-    .tabs { grid-template-columns: repeat(3, 1fr) !important; }
+    .tabs { grid-template-columns: repeat(4, 1fr) !important; }
   }
 
   /* the arrangements that show every panel (these three conditions are repeated below, one at a time) */
@@ -55,7 +56,7 @@
     body .rack .deck { display: flex; }        /* whatever tab was chosen */
     .badge.off { display: revert !important; }
     .scope { grid-area: scope; } .meter { grid-area: meter; } .knobs { grid-area: knobs; }
-    .lamps { grid-area: lamps; } .presets { grid-area: presets; } .keyer { grid-area: keyer; }
+    .lamps { grid-area: lamps; } .presets { grid-area: presets; } .keyer { grid-area: keyer; } .copy { grid-area: copy; }
     .full { display: revert !important; }
     .stat.full { display: flex !important; }
     .compact { display: none !important; }
@@ -64,24 +65,24 @@
   }
   @media (min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1) {        /* tall */
     html { font-size: clamp(12px, min(1.75vw, 1.35vh), 30px); }
-    .rack { grid-template: "top top" auto "main meter" minmax(0, 1.1fr) "scope scope" minmax(0, 1.3fr)
-      "knobs lamps" minmax(0, 1fr) "presets keyer" minmax(0, 1.4fr) / minmax(0, 7fr) minmax(0, 5fr); }
+    .rack { grid-template: "top top" auto "main meter" minmax(0, 1.1fr) "scope scope" minmax(0, 1.2fr)
+      "copy copy" minmax(0, .8fr) "knobs lamps" minmax(0, 1fr) "presets keyer" minmax(0, 1.4fr) / minmax(0, 7fr) minmax(0, 5fr); }
     .rack .top { gap: .9rem; } .rack .model { letter-spacing: .04em; } .rack .onair { letter-spacing: .08em; }
   }
   @media (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1) {       /* wide */
     html { font-size: clamp(12px, min(1vw, 1.7vh), 34px); }
-    .rack { grid-template: "top top top" auto "main meter presets" minmax(0, 1.25fr) "scope scope keyer" minmax(0, 1.15fr)
-      "knobs lamps keyer" minmax(0, .95fr) / minmax(0, 5fr) minmax(0, 3.2fr) minmax(0, 4fr); }
+    .rack { grid-template: "top top top" auto "main meter copy" minmax(0, 1.2fr) "main meter keyer" minmax(0, .05fr)
+      "scope scope keyer" minmax(0, 1.1fr) "knobs lamps keyer" minmax(0, .1fr) "knobs lamps presets" minmax(0, .85fr) / minmax(0, 5fr) minmax(0, 3.2fr) minmax(0, 4fr); }
   }
   @media (min-width: 1800px) and (min-height: 600px) and (min-aspect-ratio: 23/10) {     /* ultra */
     html { font-size: clamp(12px, min(.8vw, 1.7vh), 40px); }
-    .rack { grid-template: "top top top top" auto "main scope scope presets" minmax(0, 1.1fr) "meter scope scope keyer" minmax(0, 1.1fr)
-      "knobs knobs lamps keyer" minmax(0, .8fr) / minmax(0, 3.2fr) minmax(0, 2.6fr) minmax(0, 2.6fr) minmax(0, 3fr); }
+    .rack { grid-template: "top top top top" auto "main scope scope copy" minmax(0, 1.1fr) "meter scope scope keyer" minmax(0, 1.1fr)
+      "knobs knobs lamps presets" minmax(0, .8fr) / minmax(0, 3.2fr) minmax(0, 2.6fr) minmax(0, 2.6fr) minmax(0, 3fr); }
   }
 
   /* a panel, not a page: only text worth copying can be selected */
   body { -webkit-user-select: none; user-select: none; }
-  .preset h3, .preset p, #job, .mem span { -webkit-user-select: text; user-select: text; }
+  .preset h3, .preset p, #job, .mem span, .heard .text { -webkit-user-select: text; user-select: text; }
 
   .panel { position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: .6rem .7rem;
     background: linear-gradient(180deg, var(--panel-hi), var(--panel));
@@ -100,7 +101,7 @@
                 linear-gradient(160deg, #ffffff10, transparent 35%); }
 
   /* tabs (compact) and page buttons */
-  .tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: .3rem; }
+  .tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
   .tab { font: inherit; font-size: .75rem; font-weight: 700; letter-spacing: .02em; min-width: 0; min-height: 44px; padding: 0; cursor: pointer;
     color: var(--dim); background: #0d1114; border: 1px solid var(--edge); border-radius: .4rem; }
   .tab[aria-selected=true] { color: var(--amber); border-color: #5a4212; background: #1d1608; }
@@ -196,6 +197,21 @@
   #toast { position: fixed; left: 50%; bottom: 4.5rem; transform: translateX(-50%); max-width: calc(100vw - 2rem); padding: .6rem 1rem;
     font-size: .9rem; color: #170700; background: var(--amber); border-radius: .4rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 5; }
   #toast.show { opacity: 1; }
+
+  /* the copy log: newest first */
+  .heard { display: grid; grid-template-columns: auto auto 1fr; gap: 0 .6rem; align-items: baseline; padding: .28rem 0; border-bottom: 1px solid #1c2227; line-height: 1.35; }
+  .heard time { font-size: .8rem; color: var(--dim); white-space: nowrap; }
+  .heard i { font-style: normal; font-size: .75rem; font-weight: 700; color: var(--cyan); }
+  .heard.tx i { color: var(--red); } .heard.sidetone i { color: var(--dim); }
+  .heard .text { font-size: .95rem; color: var(--amber); overflow-wrap: anywhere; min-width: 0; }
+  .heard.tx .text, .heard.sidetone .text { color: var(--dim); }
+  .heard.live .text::after { content: "▌"; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .heard .cq { color: var(--green); font-weight: 700; }
+  .heard .station { color: #fff; font-weight: 700; }
+  .can-tx .heard.rx .station { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+  #decoder { flex: none; color: var(--amber); margin: 0; } #decoder:empty { display: none; }
+  .none { color: var(--dim); font-size: .85rem; line-height: 1.5; margin: .3rem 0; }
 
   /* sending CW */
   .compose { display: none; flex: none; gap: .4rem; }
@@ -335,6 +351,11 @@
     <div class="head"><span class="label">Presets</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
     <div class="paged fill" id="presets"></div>
     <details class="glass" id="job"><summary id="jobhead"></summary><div class="paged" id="jobout"></div></details>
+  </section>
+
+  <section class="panel deck copy">
+    <div class="head"><span class="label">CW decoder</span><button class="switch" id="cqonly" aria-pressed="false" title="show only messages with a CQ">CQ ONLY</button><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
+    <div class="none" id="decoder"></div><div class="paged fill" id="copy"></div>
   </section>
 
   <section class="panel deck keyer">
@@ -614,7 +635,7 @@ document.querySelectorAll(".cv").forEach(el => {        // the scope: tap a sign
 $("scopebtn").onclick = () => post("/api/scope", {on: !scopeOn});
 
 // ---- tabs (small windows) and page buttons ----
-const TABS = [["scope", "SCOPE"], ["meter", "METER"], ["knobs", "LEVELS"], ["lamps", "FUNCS"], ["presets", "PRESET"], ["keyer", "KEYER"]];
+const TABS = [["scope", "SCOPE"], ["copy", "COPY"], ["keyer", "KEYER"], ["meter", "METER"], ["knobs", "LEVELS"], ["lamps", "FUNCS"], ["presets", "PRESET"]];
 $("tabs").innerHTML = TABS.map(([id, label]) => `<button class="tab" role="tab" data-tab="${id}">${label}</button>`).join("");
 function showTab(id) {
   document.body.dataset.tab = id;
@@ -643,6 +664,7 @@ function pager(panel, target) {          // target() is what the buttons page th
 const turnPages = () => PAGERS.forEach(update => update());
 pager(".presets", () => $("job").open ? $("jobout") : $("presets"));
 pager(".keyer", () => $("keyerbody"));
+pager(".copy", () => $("copy"));
 $("job").addEventListener("toggle", turnPages);
 addEventListener("resize", turnPages);
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.dataset.tab));
@@ -694,6 +716,33 @@ function showSending(s) {
   turnPages();
 }
 
+// ---- the copy log (decoder.py writes it) ----
+let copyN = null, copied = [], copyDrawn = "";
+const CALL = /^(?:[A-Z0-9]{1,3}\/)?(?:[A-Z]{1,2}|[0-9][A-Z]|[A-Z][0-9])[0-9]{1,2}[A-Z]{1,4}(?:\/[A-Z0-9]{1,4})?$/;
+const mine = () => $("call").textContent;
+function drawCopy() {
+  const only = $("cqonly").classList.contains("on");
+  const list = copied.filter(m => !only || /\bCQ\b/.test(m.text)).reverse();
+  const html = list.map(m => {
+    const live = !m.done && Date.now() / 1000 - m.t < 120;      // (one never finished: the decoder was stopped)
+    const words = esc(m.text).split(" ").map(w => w === "CQ" ? `<span class="cq">CQ</span>` : CALL.test(w) && w !== mine() ? `<span class="station">${w}</span>` : w).join(" ");
+    const at = new Date(m.id), time = at.toTimeString().slice(0, 5), today = at.toDateString() === new Date().toDateString();
+    return `<div class="heard ${esc(m.kind)}${live ? " live" : ""}"><time title="${esc(at.toLocaleString())}">${today ? "" : `${at.getMonth() + 1}/${at.getDate()} `}${time} ${esc(m.freq || "")}</time><i>${{rx: "RX", tx: "TX", sidetone: "TONE"}[m.kind] || ""}</i><span class="text">${words}</span></div>`;
+  }).join("") || `<p class="none">${only && copied.length ? "No CQ in the copy yet." : "Nothing copied yet."}</p>`;
+  if (html !== copyDrawn) { copyDrawn = html; $("copy").innerHTML = html; }     // redrawing would drop what is selected there
+  turnPages();
+}
+function loadCopy(n) {
+  if (n === undefined || n === copyN) return;
+  copyN = n;
+  fetch("/api/copy").then(r => r.json()).then(list => { copied = list; drawCopy(); }).catch(() => { copyN = null; });
+}
+$("cqonly").onclick = () => { const on = $("cqonly").classList.toggle("on"); $("cqonly").setAttribute("aria-pressed", on); $("copy").scrollTop = 0; drawCopy(); };
+$("copy").onclick = e => {               // a call sign starts an answer to that station, in the box: nothing is sent
+  const who = e.target.closest(".rx .station"); if (!who || !canSend || sending) return;
+  $("cwtext").value = `${who.textContent} DE ${mine()} `; disarm(); showTab("keyer"); $("cwtext").focus();
+};
+
 // ---- presets ----
 let armed = null, armTimer = null, jobRunning = false;
 function drawPresets(list) {
@@ -744,7 +793,8 @@ function render(s) {
   const online = s.link === "online", [text, led] = LINK[s.link] || [s.link, ""];
   $("link").textContent = text; $("linkled").className = "led " + led;
   document.body.classList.toggle("offline", !online && s.link !== "busy");
-  showJob(s.job); showSending(s);
+  showJob(s.job); showSending(s); loadCopy(s.copy_n);
+  if ($("decoder").textContent !== (s.decoder || "")) { $("decoder").textContent = s.decoder || ""; turnPages(); }
   if (s.freq_hz == null) { showFreq(null); return; }
   const onair = $("onair"); const cw = sending && s.sending.how === "tx";      // (the radio itself cannot be asked meanwhile)
   onair.className = "onair " + (cw || online && s.tx ? "tx" : online ? "rx" : ""); onair.textContent = cw ? "■ STOP" : !online ? (sending ? "SIDETONE" : "STANDBY") : s.tx ? "ON AIR" : "RECEIVE";

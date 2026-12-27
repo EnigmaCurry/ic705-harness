@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """A Matrix bot that bridges a chat room to CW on the radio.
 
-What the radio hears is decoded (by code-smore, or any program that prints the
-text it copies) and posted to the room. `!tx TEXT` from an operator is sent as
+What the radio hears is copied by decoder.py, a program of its own, into the copy
+log; the bridge posts that to the room. `!tx TEXT` from an operator is sent as
 CW with the harness's guarded transmit: `ic705.py cw TEXT --tx`, so the power
 cap, time limit, SWR stop and watchdog all apply.
 
 Nothing is transmitted unless an operator says `!tx TEXT`, and not even then
-unless `transmit = true` in matrix.toml. Ordinary messages in the room are left
+unless `transmit = true` in [matrix] of ic705.toml. Ordinary messages in the room are left
 alone (they are for the people there, or an agent). The room must not be
-encrypted. Settings are in matrix.toml (see matrix.example.toml).
+encrypted. Settings are in [matrix] of ic705.toml.
 """
 import argparse
 import html
@@ -17,18 +17,17 @@ import json
 import os
 import queue
 import re
-import shlex
-import shutil
 import signal
 import subprocess
 import sys
 import threading
 import time
-import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+import copylog
 
 HERE = Path(__file__).resolve().parent
 IC705 = str(HERE / "ic705.py")
@@ -36,29 +35,20 @@ DEFAULTS = {
     "transmit": False,      # operators' messages key the radio
     "operators": [],        # Matrix IDs that may transmit
     "wpm": 0,               # 0: the radio's own key speed
-    "decoder": "",          # command that prints the text it copies, one line at a time
-    "decoder_stdin": False,  # feed the decoder the radio's audio (`ic705.py stream --wav`) on standard input
-    "quiet_seconds": 3.0,   # the signal counts as over after this long without it
-    "settle_seconds": 8.0,  # then wait this long for the decoder, which runs behind, to finish
-    "decoder_lag": 5.0,     # copy that arrives this long after our own sending ended is still ours
     "radio_notices": True,  # say in the room when the radio is switched off, unplugged, or back
-    "cw_only": True,        # copy only while the radio is in CW or CW-R: voices decode as nonsense
-    "signal_gate": True,    # only post copy that came while there was a signal over the noise
-    "gate_db": 6.0,         # how far over the noise counts as a signal
-    "gate_seconds": 8.0,    # copy counts if a signal was heard this recently (the decoder lags)
     "hint_minutes": 10,     # how long the assistant's hint can still be sent with !ok
-    "agent": {},            # [agent]: an assistant on an OpenAI-compatible API (see agent.py)
+    "agent": {},            # [matrix.agent]: an assistant on an OpenAI-compatible API (see agent.py)
 }
 HELP = """\
 I copy the CW the radio hears into this room. Commands (from operators; I do not answer anyone else):
-!tx TEXT   send TEXT as CW (operators only, and only if transmit = true in matrix.toml)
+!tx TEXT   send TEXT as CW (operators only, and only if transmit = true in [matrix])
 !ok        send the assistant's latest hint as it is (operators only; same rules as !tx)
 !sidetone TEXT   sound TEXT on the radio without transmitting (operators only; works with transmit off)
 !stop      stop sending now
 !status    the radio's frequency, mode and meter
 !help      this
 Anything that does not start with one of these is left alone by the bridge.
-If an assistant is set up ([agent] in matrix.toml) it answers an operator who
+If an assistant is set up ([matrix.agent] in ic705.toml) it answers an operator who
 addresses it by its @ name, and offers a hint when CW has been received."""
 
 
@@ -66,16 +56,14 @@ class MatrixError(Exception):
     pass
 
 
-def load_config(path=None):
-    path = Path(path or os.environ.get("IC705_MATRIX") or HERE / "matrix.toml")
-    if not path.exists():
-        sys.exit(f"{path} not found. Copy matrix.example.toml to matrix.toml and fill it in.")
-    cfg = {**DEFAULTS, **tomllib.loads(path.read_text())}
+def load_config():
+    import ic705
+    cfg = {**DEFAULTS, **ic705.load_config().get("matrix", {})}
     for key in ("homeserver", "access_token", "room"):
         if not cfg.get(key):
-            sys.exit(f"{path}: `{key}` is missing.")
+            sys.exit(f"ic705.toml: `{key}` is missing from [matrix]. See ic705.example.toml.")
     if cfg["transmit"] and not cfg["operators"]:
-        sys.exit(f"{path}: transmit is on but `operators` is empty.")
+        sys.exit("ic705.toml: transmit is on in [matrix] but `operators` is empty.")
     return cfg
 
 
@@ -158,13 +146,6 @@ class Matrix:
         return reply["next_batch"], messages
 
 
-def clean_copy(line):
-    """A line from the decoder as text for the room: code-smore prints `[time] > TEXT`."""
-    line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line).strip()
-    m = re.match(r"^\[[^\]]*\]\s*>\s?(.*)$", line)
-    return (m.group(1) if m else line).strip()
-
-
 class Bridge:
     def __init__(self, cfg, matrix=None, ic705=None):
         self.cfg = cfg
@@ -173,16 +154,8 @@ class Bridge:
         self.transmit = bool(cfg["transmit"])
         self.me = self.room = None
         self.sending = None             # the running `ic705.py cw` process
-        self.ours = ("rx", -1e9)        # ("tx" or "sidetone", when it ended): the last sending of our own
         self.outbox = queue.Queue()     # text to key, one transmission at a time
-        self.copied = queue.Queue()     # lines from the decoder
-        self.procs = []
         self.states = {}                # what the room was last told about the decoder and the radio
-        self.tuned_cache = (-1e9, None)
-        self.last_signal = -1e9         # when the audio last had a signal in it
-        self.listening = False          # the signal detector is running
-        self.paused = None              # the radio's mode, while it is not CW and so nothing is copied
-        self.resumed = -1e9             # when copying last started again
         self.stopping = threading.Event()
         self.agent = None               # the assistant, if [agent] is filled in
         self.asks = queue.Queue()       # for it: ("chat", who, text) and ("cw", where, text)
@@ -193,7 +166,7 @@ class Bridge:
             self.agent = agent.Agent(cfg["agent"], ic705.load_config().get("callsign", ""),
                                      self.run_ic705("--help")[1], self.say)
             if not self.agent.ready:
-                sys.exit("matrix.toml: [agent] has a base_url but no model.")
+                sys.exit("ic705.toml: [matrix.agent] has a base_url but no model.")
 
     # -- the room ---------------------------------------------------------
 
@@ -234,8 +207,8 @@ class Bridge:
         if word == "help":
             self.say(HELP)
         elif word == "status":
-            self.say(self.run_ic705("status")[1] + f"\n!tx is {'allowed' if self.transmit else 'switched off in matrix.toml'}"
-                     + (f"\nNot copying CW: the radio is in {self.paused}." if self.paused else ""))
+            self.say(self.run_ic705("status")[1] + f"\n!tx is {'allowed' if self.transmit else 'switched off in ic705.toml'}"
+                     + ("" if copylog.status()["ok"] else "\n" + copylog.status()["text"]))
         elif word == "stop":
             if operator:
                 self.stop_sending()
@@ -244,7 +217,7 @@ class Bridge:
                 self.say("Only an operator can do that.")
         elif word == "tx":
             if not self.transmit:
-                self.say("NOT sent. Transmitting from this room is switched off (transmit = false in matrix.toml).")
+                self.say("NOT sent. Transmitting from this room is switched off (transmit = false in [matrix] of ic705.toml).")
             elif not operator:
                 self.say(f"NOT sent. {sender} is not an operator here.")
             elif not rest:
@@ -258,7 +231,7 @@ class Bridge:
             # rules as !tx, and one !ok sends one hint once.
             hint, self.hint = self.hint, None
             if not self.transmit:
-                self.say("NOT sent. Transmitting from this room is switched off (transmit = false in matrix.toml).")
+                self.say("NOT sent. Transmitting from this room is switched off (transmit = false in [matrix] of ic705.toml).")
             elif not operator:
                 self.say(f"NOT sent. {sender} is not an operator here.")
                 self.hint = hint
@@ -327,95 +300,10 @@ class Bridge:
             cmd = [*self.ic705, "cw", text, how]
             if self.cfg["wpm"]:
                 cmd += ["--wpm", str(self.cfg["wpm"])]
-            self.ours = ("tx" if how == "--tx" else "sidetone", float("inf"))    # what is heard now is our own sending
             self.sending = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             out = self.sending.communicate()[0].strip()
             code, self.sending = self.sending.returncode, None
-            self.ours = (self.ours[0], time.monotonic())
             self.say((("Sent. " if how == "--tx" else "Sounded, not transmitted. ") if code == 0 else "NOT sent. ") + out)
-
-    # -- receive ----------------------------------------------------------
-
-    def decoder_env(self):
-        """The decoder's environment: PipeWire pointed at the radio (so a decoder that opens the ALSA
-        device "pipewire" hears the radio, not the default microphone), and the user's own bin
-        directories on PATH, which a systemd service does not have."""
-        env = dict(os.environ)
-        home = os.path.expanduser("~")
-        env["PATH"] = os.pathsep.join([env.get("PATH", ""), f"{home}/bin", f"{home}/.local/bin", f"{home}/.cargo/bin"])
-        try:
-            import audio
-            import ic705
-            env.setdefault("PIPEWIRE_NODE", audio.node("source", ic705.load_config()))
-        except (SystemExit, OSError):
-            return None                 # the radio's sound card is not there
-        return env
-
-    def run_decoder(self):
-        """One run of the decoder, to its end. Returns why it could not start, or its exit code."""
-        env = self.decoder_env()
-        if env is None:
-            return "the radio's audio is not there"
-        cmd = shlex.split(self.cfg["decoder"])
-        program = shutil.which(cmd[0], path=env["PATH"])
-        if not program:
-            return f"{cmd[0]} is not installed"
-        feed = None
-        if self.cfg["decoder_stdin"]:
-            feed = subprocess.Popen([*self.ic705, "stream", "--wav"], stdout=subprocess.PIPE)
-        dec = subprocess.Popen([program, *cmd[1:]], stdin=feed.stdout if feed else subprocess.DEVNULL,
-                               stdout=subprocess.PIPE, text=True, bufsize=1, errors="replace", env=env)
-        self.procs = [p for p in (feed, dec) if p]
-        if feed:
-            feed.stdout.close()
-        for line in dec.stdout:
-            if self.paused or time.monotonic() - self.resumed < self.cfg["decoder_lag"]:
-                continue                # not CW, or (the decoder runs behind) heard before it was CW again
-            if self.cfg["signal_gate"] and time.monotonic() - self.last_signal > self.cfg["gate_seconds"]:
-                print(f"dropped, no signal: {clean_copy(line)}", flush=True)     # a decoder makes letters out of noise
-                continue
-            self.copied.put(line)
-        code = dec.wait()
-        if feed:
-            feed.terminate()
-        return f"the decoder stopped (exit {code})"
-
-    def decoder(self):
-        """Keep the decoder running: when it stops (the radio unplugged, a crash), start it again."""
-        while not self.stopping.is_set():
-            started = time.monotonic()
-            why = self.run_decoder()
-            if self.stopping.is_set():
-                break
-            if time.monotonic() - started > 60:
-                self.states.pop("decoder", None)        # it had been working: this stop is news
-            self.note("decoder", why, f"Not copying: {why}. I will keep trying.")
-            self.stopping.wait(5 if time.monotonic() - started > 30 else 20)
-
-    def listen(self):
-        """Watch the radio's audio for a signal over the noise, for the gate on what the decoder copies."""
-        import ic705
-        while not self.stopping.is_set():
-            proc = None
-            try:
-                proc = ic705.audio_source(ic705.load_config())
-                detector = ic705.SignalDetector(self.cfg["gate_db"])
-                while not self.stopping.is_set():
-                    chunk = proc.stdout.read(ic705.BLOCK * 2)
-                    if len(chunk) < ic705.BLOCK * 2:
-                        break
-                    self.listening = True
-                    if detector.feed(chunk)[0] and not self.paused:     # (paused, it still learns the noise)
-                        self.last_signal = time.monotonic()
-            except (SystemExit, OSError):
-                pass                        # the radio's sound card is not there
-            finally:
-                self.listening = False
-                if proc:
-                    proc.terminate()
-                    proc.wait()
-                    proc.stdout.close()
-            self.stopping.wait(10)
 
     def note(self, what, state, text, quiet_first=False):
         """Say something in the room when a state changes, not every time it is checked."""
@@ -436,66 +324,50 @@ class Bridge:
                 self.note("power", state, words[state], quiet_first=state == "on")
             self.stopping.wait(10)
 
-    def whose(self, now):
-        """Whose signal is the copy that arrives now: "rx", or our own "tx" or "sidetone"? The decoder
-        runs a few seconds behind the audio, so our own sending is still arriving for `decoder_lag`
-        seconds after it ended; anything later was sent by someone else."""
-        return self.ours[0] if now < self.ours[1] + self.cfg["decoder_lag"] else "rx"
+    # -- what the decoder copied -------------------------------------------
 
-    def poster(self):
-        """Post what the decoder copies. With the signal detector running, a message appears when a
-        signal starts ("Receiving CW ..."), is filled in as the copy arrives, and is finished when
-        the signal stops ("Received CW ..."): one transmission, one message. Our own sending gets
-        its own message ("Sent CW ..."), finished when our copy is in, so that a reply that
-        follows starts a new one. Without the detector, the copy is posted once the decoder goes quiet."""
-        lines, last = [], 0.0
-        kind = "rx"                     # whose signal this message is
-        event = shown = None            # the message being filled in, and the text it shows
-        since = None                    # when the present signal started
-
-        def finish():
-            nonlocal lines, event, shown
-            text = "".join(lines)
-            self.say_copy(kind, text, edit=event)
-            if self.agent and text.strip():
-                where = f" ({self.tuned()})" if self.tuned() else ""
-                if kind == "rx":
-                    self.hint = None            # a hint answers what was last received, and nothing later
-                    self.asks.put(("cw", where, text))
-                else:
-                    self.agent.note(f"Heard from our own radio ({'sent on the air' if kind == 'tx' else 'sidetone only, not transmitted'}){where}: `{text}`")
-            lines, event, shown = [], None, None
-
-        while not self.stopping.is_set():
+    def relay(self):
+        """Post the copy log as it grows. One transmission is one message: it appears when a signal
+        starts ("Receiving CW ..."), is filled in as the copy arrives, and is finished when the
+        signal stops ("Received CW ..."). Our own sending is "Sent CW ..."."""
+        old = {e["id"] for e in copylog.read(empty=True)}       # from before we started: not news
+        posted, seen = {}, None                                 # id -> (the message to edit, what it shows)
+        while not self.stopping.wait(0.25):
             try:
-                piece = clean_copy(self.copied.get(timeout=0.25))
-            except queue.Empty:
-                piece = ""
-            now = time.monotonic()
-            whose = self.whose(now)
-            if whose != kind:
-                if lines or (event and kind != "rx"):
-                    finish()                    # what follows is someone else's: it gets its own message
-                kind = whose                    # (a message with nothing in it yet just changes its label)
-            if piece:
-                lines.append(piece)
-                last = now
-            signal_on = self.listening and now - self.last_signal < self.cfg["quiet_seconds"]
-            since = (since or now) if signal_on else None
-            # The decoder prints its copy in pieces cut wherever it paused, mostly inside words, so the
-            # pieces are joined as they are. (A cut that falls between two words loses the space.)
-            text = "".join(lines)
-            if self.listening and event is None and (lines or (since and now - since >= 2)):
-                event = self.say_copy(kind, text, more=True)       # a click or a blip does not get a message
-                shown = (kind, text)
-            elif event and (kind, text) != shown:
-                self.say_copy(kind, text, more=True, edit=event)
-                shown = (kind, text)
-            if not (lines or event) or (signal_on and len(text) <= 400):
+                stat = copylog.path().stat()
+            except OSError:
                 continue
-            settle = self.cfg["settle_seconds"] if self.listening else self.cfg["quiet_seconds"]
-            if (now - last >= settle and now - self.last_signal >= settle) or len(text) > 400:
-                finish()
+            if (stat.st_mtime_ns, stat.st_size) == seen:
+                continue
+            seen = (stat.st_mtime_ns, stat.st_size)
+            for e in copylog.read(empty=True):
+                event, shown = posted.get(e["id"], (None, None))
+                now = (e["kind"], e["text"], e["done"])
+                if e["id"] in old or now == shown:
+                    continue
+                new = self.say_copy(e["kind"], e["text"], e.get("freq"), more=not e["done"], edit=event)
+                event = event or new                # (every edit is of the first message, not of the last edit)
+                posted[e["id"]] = (event, now)
+                if e["done"] and self.agent and e["text"].strip():
+                    where = f" ({e['freq']})" if e.get("freq") else ""
+                    if e["kind"] == "rx":
+                        self.hint = None            # a hint answers what was last received, and nothing later
+                        self.asks.put(("cw", where, e["text"]))
+                    else:
+                        self.agent.note(f"Heard from our own radio ({'sent on the air' if e['kind'] == 'tx' else 'sidetone only, not transmitted'}){where}: `{e['text']}`")
+
+    def watch_decoder(self):
+        """Say it when copying stops, pauses, and goes on again."""
+        self.stopping.wait(1)
+        started = time.monotonic()
+        while not self.stopping.is_set():
+            s = copylog.status()
+            if s["what"] == "gone" and time.monotonic() - started < 30:
+                pass                                # it may be only now starting, as we are
+            elif s["what"] != "mode" and self.states.get("copying") != "mode" or self.cfg["radio_notices"]:
+                self.note("copying", s["what"], "The radio is in CW: copying again." if s["ok"] and self.states.get("copying") == "mode"
+                          else "Copying again." if s["ok"] else s["text"], quiet_first=s["ok"])
+            self.stopping.wait(1)
 
     LABELS = {      # while it is going on, and when it is over
         "rx": ("Receiving CW{where}", "Received CW{where}"),
@@ -503,20 +375,20 @@ class Bridge:
         "sidetone": ("Sidetone{where}, not transmitted", "Sidetone{where}, not transmitted"),
     }
 
-    def say_copy(self, kind, text, more=False, edit=None):
+    def say_copy(self, kind, text, freq=None, more=False, edit=None):
         """Copied CW, labelled so it cannot be taken for anything else said in the room, and so
         that our own sending is not taken for a station heard:
         Received CW (144.060): `CQ CQ CQ TEST`  /  Sent CW (144.060): `TEST`
         Returns the message's id, for editing it later."""
         text = text.replace("`", "'")
-        label = self.LABELS[kind][0 if more else 1].format(where=f" ({self.tuned()})" if self.tuned() else "")
+        label = self.LABELS[kind][0 if more else 1].format(where=f" ({freq})" if freq else "")
         if text:
             plain = f"{label}: `{text}`" + (" …" if more else "")
             rich = f"{label}: <code>{html.escape(text)}</code>" + (" …" if more else "")
         elif more:
             plain = rich = f"{label} …"
         elif kind == "rx":
-            plain = rich = f"A signal{' on ' + self.tuned() if self.tuned() else ''}, nothing copied."
+            plain = rich = f"A signal{' on ' + freq if freq else ''}, nothing copied."
         else:
             plain = rich = f"{label}: nothing copied."
         print(plain, flush=True)
@@ -525,75 +397,6 @@ class Bridge:
         except MatrixError as e:
             print(f"Could not post to the room: {e}", file=sys.stderr)
             return None
-
-    def watch_transmit(self):
-        """While a signal is heard, ask the radio whether it is transmitting: if it is, the signal
-        is our own (keyed at the radio, by its keyer memories, or by another program)."""
-        import civ
-        import ic705
-        args, cfg = argparse.Namespace(port=None), ic705.load_config()
-        while not self.stopping.wait(0.7):
-            if self.sending or time.monotonic() - self.last_signal > 2:
-                continue                # our own !tx is known already, and has the radio
-            path = ic705.port_path(args, cfg)
-            try:
-                port = civ.Port(path, lock_timeout=0.5)
-            except (OSError, civ.CivError, TypeError):
-                continue
-            try:
-                if civ.Radio(port, cfg.get("address", civ.RADIO_ADDR)).transmitting():
-                    self.ours = ("tx", time.monotonic() + 1)
-            except civ.CivError:
-                pass
-            finally:
-                port.close()
-
-    def check_mode(self):
-        """Pause copying while the radio is in another mode than CW. False if the radio could not be
-        asked (off, unplugged, or busy): then what was known last still holds."""
-        import civ
-        import ic705
-        args, cfg = argparse.Namespace(port=None), ic705.load_config()
-        try:
-            port = civ.Port(ic705.port_path(args, cfg), lock_timeout=0.5)
-        except (OSError, civ.CivError, TypeError):
-            return False
-        try:
-            mode = civ.Radio(port, cfg.get("address", civ.RADIO_ADDR)).mode()[0]
-        except (OSError, civ.CivError):
-            return False
-        finally:
-            port.close()
-        paused = None if mode in ("CW", "CW-R") else mode
-        if self.paused and not paused:
-            self.resumed = time.monotonic()
-        self.paused = paused
-        return True
-
-    def watch_mode(self):
-        """Keep check_mode's answer fresh, and tell the room when copying pauses or goes on: only
-        once two checks agree, so that turning through the modes does not fill the room."""
-        before = None
-        while not self.stopping.is_set():
-            known = bool(self.sending) or self.check_mode()     # while sending, it is in CW
-            copying = not self.paused
-            if known and copying == before and self.cfg["radio_notices"]:
-                self.note("mode", copying, "The radio is in CW: copying again." if copying else
-                          f"The radio is in {self.paused}: not copying until it is in CW.", quiet_first=copying)
-            before = copying if known else before
-            self.stopping.wait(2 if known else 5)
-
-    def tuned(self):
-        """Where the radio is tuned, in MHz, as "144.060"; asked at most every 15 seconds."""
-        at, value = self.tuned_cache
-        if time.monotonic() - at > 15:
-            code, out = self.run_ic705("freq", timeout=15)
-            m = re.match(r"([0-9]+\.[0-9]+) MHz", out) if code == 0 else None
-            if m:               # to the kHz, and finer only when the radio is tuned finer
-                value = m.group(1).rstrip("0")
-                value += "0" * max(0, 3 - len(value.split(".")[1]))
-            self.tuned_cache = (time.monotonic(), value if m else value)
-        return self.tuned_cache[1]
 
     # -- running ----------------------------------------------------------
 
@@ -608,13 +411,7 @@ class Bridge:
         self.connect()
         print(f"{self.me} in {self.room}; transmit {'on' if self.transmit else 'off'}; "
               f"operators: {', '.join(self.cfg['operators']) or 'none'}", flush=True)
-        self.tuned()                    # so the first copy can say where the radio is tuned
-        jobs = [self.sender, self.poster] + ([self.decoder] if self.cfg["decoder"] else [])
-        if self.cfg["decoder"] and self.cfg["signal_gate"]:
-            jobs += [self.listen, self.watch_transmit]
-        if self.cfg["decoder"] and self.cfg["cw_only"]:
-            self.check_mode()           # before the decoder starts
-            jobs.append(self.watch_mode)
+        jobs = [self.sender, self.relay, self.watch_decoder]
         if self.cfg.get("radio_notices", True):
             jobs.append(self.power)
         if self.agent:
@@ -623,7 +420,6 @@ class Bridge:
         for job in jobs:
             threading.Thread(target=job, daemon=True).start()
         self.say("CW bridge is up. " + ("Operators can send with !tx TEXT." if self.transmit else "Transmit is off.")
-                 + (" Copying what the radio hears." if self.cfg["decoder"] else " No decoder is set, so nothing is copied.")
                  + " !help for commands.")
         since, wait = None, 1
         try:
@@ -643,16 +439,18 @@ class Bridge:
 
     def stop(self):
         self.stopping.set()
+        p = self.sending
         self.stop_sending()
-        for p in self.procs:
-            p.terminate()
+        if p:
+            try:
+                p.wait(10)              # it unkeys the radio and puts the power back
+            except subprocess.TimeoutExpired:
+                pass                    # its own watchdog unkeys the radio
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--config", help="default: matrix.toml beside this program")
-    args = ap.parse_args(argv)
-    bridge = Bridge(load_config(args.config))
+    argparse.ArgumentParser(description=__doc__.split("\n\n")[0]).parse_args(argv)
+    bridge = Bridge(load_config())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         bridge.run()

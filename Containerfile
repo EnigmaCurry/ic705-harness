@@ -17,5 +17,7 @@ COPY --from=code-smore /src/.revision /code-smore.rev
 COPY --from=harness-src . /harness
 WORKDIR /harness
 ENV PYTHONUNBUFFERED=1 \
-    IC705_MATRIX=/config/matrix.toml
+    IC705_CONFIG=/config/ic705.toml \
+    IC705_PRESETS=/presets \
+    IC705_RECORDINGS=/recordings
 CMD ["/harness/container/run"]

@@ -7,7 +7,9 @@ import contextlib
 import io
 import json
 import os
+import re
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,8 @@ import unittest
 import unittest.mock
 
 import civ
+import copylog
+import decoder
 import ic705
 import matrix
 import web
@@ -139,6 +143,7 @@ class Harness(unittest.TestCase):
         os.environ["IC705_PORT"] = self.fake.path
         os.environ["IC705_PRESETS"] = self.tmp.name
         os.environ["IC705_CONFIG"] = os.path.join(self.tmp.name, "none.toml")
+        os.environ["IC705_RECORDINGS"] = self.tmp.name
 
     def tearDown(self):
         os.close(self.fake.slave)
@@ -608,6 +613,7 @@ class RecordWhileOn(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         os.environ["IC705_CONFIG"] = os.path.join(tmp.name, "none.toml")
+        os.environ["IC705_RECORDINGS"] = tmp.name
         os.environ["IC705_PORT"] = fake.path
         started = []
 
@@ -665,6 +671,57 @@ class RecordWhileOn(unittest.TestCase):
         self.assertIn("Stopped; 0 file(s) written.", out.getvalue())
 
 
+class Services(unittest.TestCase):
+    """serve.py: the services that are switched on, as one process tree."""
+
+    def test_what_is_switched_on(self):
+        import serve
+        self.assertEqual(list(serve.parts({})), ["recorder", "decoder", "web"])
+        self.assertEqual(list(serve.parts({"matrix": {"access_token": "x"}, "web": {"enabled": False}})), ["recorder", "decoder", "matrix"])
+        self.assertEqual(list(serve.parts({"matrix": {"access_token": "x", "enabled": False}, "record": {"enabled": False}})), ["decoder", "web"])
+
+    def test_example_settings_are_the_defaults(self):
+        import tomllib
+        with open(os.path.join(os.path.dirname(ic705.__file__), "ic705.example.toml")) as f:
+            text = f.read()
+        self.assertEqual(tomllib.loads(text)["tx"], ic705.TX_DEFAULTS)
+        table = lambda name: tomllib.loads("".join(re.sub(r"^# (?=\w+ = )", "", line) for line in
+                                                   text.split(f"[{name}]")[1].split("\n[")[0].splitlines(True)[1:]))
+        self.assertEqual({k: v for k, v in table("decoder").items() if k != "enabled"}, decoder.DEFAULTS)
+
+    def test_starts_and_stops_together(self):
+        import subprocess
+        import urllib.request
+        fake = FakeRadio()
+        with tempfile.TemporaryDirectory() as tmp:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                port = s.getsockname()[1]
+            config = os.path.join(tmp, "ic705.toml")
+            with open(config, "w") as f:
+                f.write(f'[record]\nenabled = false\n[decoder]\ncommand = ""\n[web]\nport = {port}\n')
+            env = {**os.environ, "IC705_CONFIG": config, "IC705_PORT": fake.path, "IC705_RECORDINGS": os.path.join(tmp, "rec"), "IC705_PRESETS": tmp}
+            p = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(ic705.__file__), "serve.py")], env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            try:
+                state, end = {}, time.monotonic() + 15
+                while state.get("link") != "online" or state.get("freq_hz") != 7030000 or "No decoder is set" not in state.get("decoder", ""):
+                    self.assertLess(time.monotonic(), end, state)
+                    time.sleep(0.2)
+                    with contextlib.suppress(OSError):
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=2) as r:
+                            state = json.load(r)
+                p.terminate()
+                out = p.communicate(timeout=20)[0]
+                self.assertEqual(p.returncode, 0, out)
+                self.assertIn("Running: decoder, web", out)
+                with self.assertRaises(OSError):
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+
+
 class ContinuousRecording(unittest.TestCase):
     def test_files_split_on_the_clock(self):
         at = time.mktime((2026, 12, 26, 13, 4, 30, 0, 0, -1))
@@ -682,6 +739,7 @@ class WebPage(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         os.environ["IC705_PRESETS"] = self.tmp.name
         os.environ["IC705_CONFIG"] = os.path.join(self.tmp.name, "none.toml")
+        os.environ["IC705_RECORDINGS"] = self.tmp.name
         self.rig = web.Rig(ic705.load_config(), self.fake.path)
         web.Handler.rig = self.rig
         threading.Thread(target=self.rig.run, daemon=True).start()
@@ -822,6 +880,51 @@ class WebPage(unittest.TestCase):
         self.assertEqual(act("/api/set", kind="level", name="power", value=100), 200)
         self.state(lambda s: s["levels"]["power"] == 100)
         self.assertEqual(act("/api/set", kind="radio", name="ptt", value=1), 403)
+
+    def test_a_program_that_may_not_transmit_cannot_use_the_page(self):
+        import subprocess
+        self.rig.transmit = True
+        self.state(lambda s: s["link"] == "online")
+        code = f"""if 1:
+            import urllib.request, urllib.error
+            req = urllib.request.Request("{self.base}/api/cw", b'{{"text": "", "how": "tx"}}', {{"X-Rig": "1"}})
+            try: urllib.request.urlopen(req)
+            except urllib.error.HTTPError as e: print(e.code)
+            """
+        run = lambda cmd, **env: subprocess.run(cmd, env={**os.environ, **env}, capture_output=True, text=True, timeout=20).stdout.strip()
+        self.assertEqual(run([sys.executable, "-c", code]), "400")                      # let in (and nothing to send)
+        self.assertEqual(run([sys.executable, "-c", code], IC705_NO_TX="1"), "403")
+        # nor by dropping the variable in what it starts
+        self.assertEqual(run(["sh", "-c", 'env -u IC705_NO_TX "$0" -c "$1"; true', sys.executable, code], IC705_NO_TX="1"), "403")
+
+    def test_copy_log(self):
+        threading.Thread(target=self.rig.watch_copy, daemon=True).start()
+        self.assertEqual(json.loads(self.get("/api/copy")[1]), [])
+        before = self.state(lambda s: "copy_n" in s)["copy_n"]
+        copylog.add(id=1, t=1.0, kind="rx", freq="7.030", text="CQ", done=False)
+        copylog.add(id=1, t=2.0, kind="rx", freq="7.030", text="CQ DE W1AW", done=True)
+        copylog.add(id=2, t=3.0, kind="rx", freq="7.030", text="", done=True)       # a signal, nothing copied
+        with open(copylog.path(), "a") as f:
+            f.write('{"id": 3, "te')                                                 # half written
+        self.state(lambda s: s["copy_n"] != before)
+        self.assertEqual([(e["id"], e["text"]) for e in json.loads(self.get("/api/copy")[1])], [(1, "CQ DE W1AW")])
+        # it does not grow for ever
+        with unittest.mock.patch.multiple(copylog, TRIM_AT=2000, KEEP=5):
+            for n in range(100):
+                copylog.add(id=10 + n, t=1.0, kind="rx", freq="7.030", text=f"N {n}", done=True)
+        self.assertLess(copylog.path().stat().st_size, 2200)
+        self.assertEqual(copylog.read()[-1]["text"], "N 99")
+
+    def test_cw_says_that_it_is_sending(self):
+        os.environ["IC705_PORT"] = self.fake.path
+        seen = []
+        real = ic705.key_parts
+        with unittest.mock.patch.object(ic705, "key_parts", lambda *a: (seen.append(copylog.sending_now()), real(*a))):
+            with contextlib.redirect_stdout(io.StringIO()):
+                ic705.main(["cw", "E", "--sidetone"])
+                ic705.main(["cw", "E", "--tx"])
+        self.assertEqual(seen, ["sidetone", "tx"])
+        self.assertIsNone(copylog.sending_now())
 
     def test_page_can_be_installed_as_an_app(self):
         self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])
@@ -966,21 +1069,30 @@ class MatrixBridge(unittest.TestCase):
         self.home = FakeHomeserver()
         self.tmp = tempfile.TemporaryDirectory()
         os.environ["IC705_CONFIG"] = os.path.join(self.tmp.name, "none.toml")
+        os.environ["IC705_RECORDINGS"] = self.tmp.name
         os.environ["IC705_PORT"] = self.fake.path
         self.bridge = None
 
     def tearDown(self):
         if self.bridge:
             self.bridge.stop()
+            self.decoder.stop()
         self.home.server.shutdown()
         self.home.server.server_close()
         self.tmp.cleanup()
 
     def start(self, **settings):
         cfg = {**matrix.DEFAULTS, "homeserver": self.home.url, "access_token": "sekrit", "room": "!r:test",
-               "operators": ["@op:test"], "quiet_seconds": 0.3, "settle_seconds": 0.5, "signal_gate": False, **settings}
+               "operators": ["@op:test"]}
+        names = {"decoder": "command", "decoder_lag": "lag"}        # what is for decoder.py; the rest is the bridge's
+        settings = {names.get(k, k): v for k, v in settings.items()}
+        cfg.update({k: v for k, v in settings.items() if k not in decoder.DEFAULTS})
+        self.decoder = decoder.Decoder({"command": "", "quiet_seconds": 0.3, "settle_seconds": 0.5, "signal_gate": False,
+                                        **{k: v for k, v in settings.items() if k in decoder.DEFAULTS}}, ic705=[sys.executable, matrix.IC705])
         self.bridge = matrix.Bridge(cfg, ic705=[sys.executable, matrix.IC705])
         threading.Thread(target=self.bridge.run, daemon=True).start()
+        if self.decoder.cfg["command"]:
+            threading.Thread(target=self.decoder.run, daemon=True).start()
         self.said(lambda s: any("CW bridge is up" in x for x in s))
         time.sleep(0.2)             # past the first sync, which only marks where to start
 
@@ -1046,6 +1158,8 @@ class MatrixBridge(unittest.TestCase):
                     "print('[13:33:25] > K', flush=True)\ntime.sleep(30)\n")
         self.start(decoder=f"{sys.executable} {script}")
         self.said(lambda s: "Received CW (7.030): `CQ CQ DE W1AWK`" in s)      # pieces are joined as they come
+        entry, = copylog.read()                                                 # and it is in the log the rig page shows
+        self.assertEqual([entry[k] for k in ("kind", "freq", "text", "done")], ["rx", "7.030", "CQ CQ DE W1AWK", True])
 
     def test_decoder_is_restarted_and_radio_power_is_reported(self):
         script = os.path.join(self.tmp.name, "decoder.py")
@@ -1076,7 +1190,7 @@ class MatrixBridge(unittest.TestCase):
         self.assertEqual(copies(self.home.said), 0)
         self.assertEqual(sum("not copying until" in x for x in self.home.said), 1)
         self.home.incoming.append(("@op:test", "!status"))
-        self.said(lambda s: any("Not copying CW: the radio is in USB." in x for x in s))
+        self.said(lambda s: any("The radio is in USB: not copying" in x for x in s))
         self.fake.store["04"] = b"\x07\x01"     # CW-R counts as CW
         self.said(lambda s: "The radio is in CW: copying again." in s)
         self.said(lambda s: copies(s) > 0)
@@ -1131,6 +1245,16 @@ class MatrixBridge(unittest.TestCase):
             self.fake.transmitting = False
             # (this pretend decoder has no lag, so a word can be copied before the radio is seen to transmit)
             self.assertLessEqual(sum(x.startswith("Received CW") for x in self.home.said), 2)
+            self.assertEqual([e["kind"] for e in copylog.read() if e["done"]][-1], "tx")
+            # so is what `ic705.py cw` sends, which has the radio to itself meanwhile
+            sent = sum(x.startswith("Sent CW") for x in self.home.said)
+            copylog.sending("tx", 30)
+            time.sleep(1)
+            open(flag, "w").close()
+            time.sleep(3)
+            os.remove(flag)
+            copylog.sending("tx", 0)
+            self.said(lambda s: sum(x.startswith("Sent CW") for x in s) > sent)
             # in another mode, a signal gets no message at all
             self.fake.store["04"] = b"\x00\x01"
             self.said(lambda s: "The radio is in LSB: not copying until it is in CW." in s)
@@ -1248,15 +1372,15 @@ class MatrixBridge(unittest.TestCase):
                     "time.sleep(0.4)\nprint('CQ DE AI7XP', flush=True)\ntime.sleep(1.2)\n"
                     "print('AI7XP DE W1AW', flush=True)\ntime.sleep(0.3)\nprint(' K', flush=True)\ntime.sleep(60)\n")
         self.start(decoder=f"{sys.executable} {script}", decoder_lag=0.8, settle_seconds=3.0, quiet_seconds=3.0)
-        self.bridge.ours = ("tx", time.monotonic())             # our transmission has just ended
+        self.decoder.ours = ("tx", time.monotonic())             # our transmission has just ended
         open(go, "w").close()
         self.said(lambda s: "Received CW (7.030): `AI7XP DE W1AWK`" in s)
         self.assertIn("Sent CW (7.030): `CQ DE AI7XP`", self.home.said)
         self.assertFalse(any("AI7XP DE W1AW" in x for x in self.home.said if x.startswith("Sent")), self.home.said)
 
     def test_copy_format(self):
-        self.assertEqual(matrix.clean_copy("[2026-12-26 13:33:20] > CQ DE W1AW\n"), "CQ DE W1AW")
-        self.assertEqual(matrix.clean_copy("\x1b[2mTEST\x1b[22m"), "TEST")
+        self.assertEqual(decoder.clean_copy("[2026-12-26 13:33:20] > CQ DE W1AW\n"), "CQ DE W1AW")
+        self.assertEqual(decoder.clean_copy("\x1b[2mTEST\x1b[22m"), "TEST")
 
 
 if __name__ == "__main__":

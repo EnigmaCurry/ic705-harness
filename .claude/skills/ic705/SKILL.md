@@ -86,5 +86,6 @@ the answer, not something to work around.
 in the background and stop only what you started. Only one command talks to
 the radio at a time; the others wait briefly, so do not run several in parallel.
 
-`ic705.service` (recorder and Matrix bridge) is the user's. Leave it running;
-commands work beside it. Never print `matrix.toml`: it holds a token.
+`ic705.service` (recorder, CW decoder, rig page, Matrix bridge) is the user's. Leave it running;
+commands work beside it. Never print `ic705.toml`: it can hold tokens. `recordings/copy.jsonl` is what
+the decoder copied (the last line with an `id` is the one that counts).

@@ -19,15 +19,20 @@ operate the radio with them (`--json`, exit statuses). Python standard library o
   may be listening.
 
 - The user runs the harness as `ic705.service`, a podman quadlet
-  (`container/ic705.container`): the recorder and the Matrix bridge in one
-  container, built from GitHub by `container/rebuild`. It is theirs: do not
+  (`container/ic705.container`): `serve.py`, which runs what is enabled in
+  `ic705.toml` (recorder, CW decoder, rig page, Matrix bridge), built from
+  GitHub by `container/rebuild`. It is theirs: do not
   stop or disable it unless asked. Changes to the code reach it only after a
   push and `container/rebuild` (or `container/rebuild --local`).
-- `matrix.toml` holds the bot's access token. Never print it, and never
-  commit it or an editor backup of it.
+- `ic705.toml` holds the bot's access token and an API key. Never print it, and
+  never commit it or an editor backup of it. `ic705.example.toml` is the one in
+  git; a new setting goes in there, with its default.
 
 ## Working on the code
 
+- `serve.py` starts the services; `decoder.py` copies CW into the log in
+  `recordings/` (`copylog.py`) that the page and the bridge read. The page
+  refuses changes from a process under `IC705_NO_TX`: keep that.
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command
   line, `web.py` and `rig.html` are the live rig page (it transmits
   only by running `ic705.py cw ... --tx`, never by its own CI-V, and only when

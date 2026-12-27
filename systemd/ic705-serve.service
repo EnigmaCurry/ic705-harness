@@ -1,0 +1,18 @@
+[Unit]
+Description=IC-705: recorder, CW decoder, rig page and Matrix bridge
+Documentation=https://github.com/EnigmaCurry/ic705-harness
+After=network-online.target pipewire.service
+
+[Service]
+# Runs what is enabled in ic705.toml, beside it. Not together with the
+# container, which does the same.
+# %h is your home directory. Change the path if the harness lives elsewhere.
+ExecStart=%h/git/vendor/enigmacurry/ic705-harness/serve.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=15
+# Only serve.py is told to stop: it then stops a transmission properly.
+KillMode=mixed
+
+[Install]
+WantedBy=default.target

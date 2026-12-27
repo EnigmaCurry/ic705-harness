@@ -1,0 +1,106 @@
+"""What the CW decoder copied, and whether we are sending: small files in the
+recordings folder, so that programs which do not otherwise know of each other
+(the decoder, the rig page, the Matrix bridge, `ic705.py cw`) can tell.
+
+copy.jsonl    one JSON object a line, written by decoder.py, read by the rig page
+              (web.py) and the Matrix bridge (matrix.py). A
+              message being copied is written again, whole, as it grows: the
+              last line with its `id` is the one that counts.
+decoder.json  what the decoder is doing, written by decoder.py every few seconds
+sending.json  written by `ic705.py cw` while it sends
+
+Nothing is written if there is no recordings folder, and a failure to write
+never stops what the caller was doing.
+"""
+import json
+import os
+import time
+from pathlib import Path
+
+KEEP = 200              # messages kept when the file is trimmed
+TRIM_AT = 500_000       # bytes
+
+
+def folder():
+    return Path(os.environ.get("IC705_RECORDINGS") or Path(__file__).resolve().parent / "recordings")
+
+
+def path():
+    return folder() / "copy.jsonl"
+
+
+def replace(target, text):
+    """Write the whole file so that a reader sees the old one or the new one."""
+    temp = target.with_name(f".{target.name}.{os.getpid()}")
+    temp.write_text(text)
+    temp.replace(target)
+
+
+def add(**entry):
+    if not folder().is_dir():
+        return
+    try:
+        with open(path(), "a") as f:
+            f.write(json.dumps(entry) + "\n")
+            size = f.tell()
+        if size > TRIM_AT:
+            replace(path(), "".join(json.dumps(e) + "\n" for e in read(KEEP)))
+    except OSError:
+        pass
+
+
+def read(limit=KEEP, empty=False):
+    """The newest messages, oldest first: {id, t, kind, freq, text, done}. With
+    `empty`, also the signals of which nothing was copied."""
+    try:
+        lines = path().read_text(errors="replace").splitlines()
+    except OSError:
+        return []
+    found = {}
+    for line in lines:
+        try:
+            entry = json.loads(line)
+            found[entry["id"]] = entry
+        except (ValueError, KeyError, TypeError):
+            continue                # a line only half written
+    return [e for e in found.values() if empty or e.get("text") or not e.get("done")][-limit:]
+
+
+def tell(what, ok, text):
+    """The decoder's status: "ok", or why nothing is copied ("mode", "decoder", "off")."""
+    if not folder().is_dir():
+        return
+    try:
+        replace(folder() / "decoder.json", json.dumps({"t": time.time(), "what": what, "ok": ok, "text": text}) + "\n")
+    except OSError:
+        pass
+
+
+def status():
+    """What the decoder last told, or "gone" if it has not for a while."""
+    try:
+        s = json.loads((folder() / "decoder.json").read_text())
+        if time.time() - s["t"] < 30:
+            return {"what": s["what"], "ok": s["ok"], "text": s["text"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {"what": "gone", "ok": False, "text": "The decoder (decoder.py) is not running, so nothing is copied."}
+
+
+def sending(how, seconds):
+    """We send now ("tx" or "sidetone"), for at most this long; 0 seconds: we are done."""
+    if not folder().is_dir():
+        return
+    try:
+        replace(folder() / "sending.json", json.dumps({"how": how, "until": time.time() + seconds}) + "\n")
+    except OSError:
+        pass
+
+
+def sending_now():
+    """"tx" or "sidetone" while `ic705.py cw` sends, otherwise None."""
+    try:
+        now = json.loads((folder() / "sending.json").read_text())
+        return now["how"] if time.time() < now["until"] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None

@@ -45,8 +45,16 @@ On the radio (MENU > SET > Connectors):
 Then:
 
 ```
+cp ic705.example.toml ic705.toml && chmod 600 ic705.toml     # your call sign and settings
 ./ic705.py info
 ```
+
+Everything is set in that one file. It can hold tokens, so git ignores it.
+
+`./serve.py` runs the services, whichever are enabled in `ic705.toml`, as one
+process tree: the recorder (`[record]`), the CW decoder (`[decoder]`), the
+rig page (`[web]`) and the Matrix bridge (`[matrix]`). See
+[Running it all the time](#running-it-all-the-time).
 
 ## Commands
 
@@ -119,7 +127,8 @@ permission), and 4 when, after transmitting, the radio could not be confirmed
 back in receive.
 
 `IC705_NO_TX=1` in the environment makes `cw --tx` and `ptt --tx` refuse. Set
-it for an agent that should not transmit.
+it for an agent that should not transmit. The rig page takes no changes from a
+program that has it set, or that was started by one.
 
 `.claude/skills/ic705/SKILL.md` teaches an agent to operate the radio. Claude
 Code finds it when started in this directory; to have it everywhere, link that
@@ -162,8 +171,15 @@ The page is one pane that fills the window and never scrolls; type, gauges and
 the scope grow and shrink with it. Ordinary, ultrawide and upright monitors
 show every panel. On a phone or in a small window the frequency and S-meter
 stay in view, and tabs choose which other panel to show with them. Text too
-long for its panel (presets, the restore log, keyer memories) gets ‹ › page
+long for its panel (the CW copy, presets, keyer memories) gets ‹ › page
 buttons.
+
+**CW DECODER** shows what [the decoder](#the-cw-decoder) copied, the newest
+first: RX for a station heard, TX for our own sending, TONE for sidetone that
+was not transmitted. CQ ONLY leaves only the messages with a CQ in them. CQ
+and call signs stand out; where the page may transmit, tapping a call sign
+starts an answer to it (`W1AW DE N0CALL`) in the box for sending, and sends
+nothing. The panel says why when nothing is being copied.
 
 What the page can change:
 
@@ -220,44 +236,62 @@ enable it, and relaunch Chrome. Over https the app also opens while the server
 is unreachable, says NO SERVER, and goes live when it is back. The app's files
 are in `pwa/`.
 
-To run it all the time (it is not part of the container):
-
-```
-cp systemd/ic705-web.service ~/.config/systemd/user/     # check the path and --host in it
-systemctl --user daemon-reload
-systemctl --user enable --now ic705-web
-```
-
-It reads `rig.html` and the presets as they are now; after a change to the
-Python files, `systemctl --user restart ic705-web`.
+It reads `rig.html` and the presets as they are now; a change to the Python
+files needs a restart.
 
 `http://127.0.0.1:7050/?demo` draws made-up signals on the scope, to see what
 it looks like on a quiet band.
 
+## The CW decoder
+
+`decoder.py` runs a program that copies CW from the radio's audio, and writes
+what it copies to `recordings/copy.jsonl`. The rig page and the Matrix bridge
+both read that log, and neither needs the other. The program is
+[code-smore](https://github.com/EnigmaCurry/code-smore) by default, but
+anything that prints what it copies will do (`command` in `[decoder]`). It is
+looked for on PATH and in `~/bin`, `~/.local/bin` and `~/.cargo/bin`. If it
+stops or is not installed, it is tried again every 20 seconds.
+
+- **One transmission is one message**, filled in as the copy arrives and
+  finished when the signal stops.
+- **Our own sending** is copied too (with menu 0112 on, the sidetone is in the
+  radio's audio) and is marked as ours, whether sent by `ic705.py cw`, the rig
+  page, the Matrix bridge or a key. Copy arriving more than `lag` seconds (5)
+  after our sending ended is someone else's. Keying the radio by hand with
+  break-in off sounds the sidetone without transmitting, and that cannot be
+  told from a station heard.
+- **Noise is left out.** A decoder makes letters out of band noise (lone E's,
+  S's and T's), so copy only counts if the audio had a signal over the noise
+  when it was heard, by the same test the recorder uses (`signal_gate`,
+  `gate_db`, `gate_seconds`). What is dropped shows in the service's log as
+  "dropped, no signal".
+- **Only in CW or CW-R**, as voices and data decode as nonsense. It checks the
+  mode every 2 seconds. `cw_only = false` copies in every mode, for example to
+  read CW while listening in SSB. The recorder is not affected.
+
+With code-smore's older FFT decoder (`--legacy-decoder`) a station is only
+copied when it is tuned to sound at the one pitch it listens at (`--tone`).
+
+The log keeps the last 200 messages or more.
+
 ## The Matrix bridge
 
+Fill in `[matrix]` in `ic705.toml` and set `enabled = true` there. `serve.py`
+then runs it with the rest, or run it alone, beside `./decoder.py`:
+
 ```
-cp matrix.example.toml matrix.toml      then fill it in
 ./matrix.py
 ```
 
 A bot that joins one Matrix room and bridges it to CW:
 
-- **Radio to room.** A decoder program copies what the radio hears. When a
-  signal starts the bot posts ``Receiving CW (144.060) …``, fills that
+- **Radio to room.** What [the decoder](#the-cw-decoder) copies is posted. When
+  a signal starts the bot posts ``Receiving CW (144.060) …``, fills that
   message in as the copy arrives, and when the signal stops finishes it as
   ``Received CW (144.060): `CQ CQ CQ TEST` ``: one transmission, one message,
-  labelled so it cannot be mistaken for anything else said in the room.
-  Our own sending is copied too (with menu 0112 on, the sidetone is in the
-  radio's audio) and is labelled as ours: ``Sent CW (144.060): `TEST` `` when
-  the bridge sent it with `!tx` or the radio reports it is transmitting, and
-  ``Sidetone (144.060), not transmitted: `TEST` `` for `!sidetone`. A reply
-  that follows gets a message of its own: copy arriving more than
-  `decoder_lag` seconds (5) after our sending ended is someone else's. Keying
-  the radio by hand with break-in off sounds the sidetone without
-  transmitting, and the bridge cannot tell that from a station heard. The decoder is
-  [code-smore](https://github.com/EnigmaCurry/code-smore) by default, but
-  anything that prints what it copies will do.
+  labelled so it cannot be mistaken for anything else said in the room. Our
+  own sending is ``Sent CW (144.060): `TEST` ``, or
+  ``Sidetone (144.060), not transmitted: `TEST` ``.
 - **Room to radio, only on request.** `!tx TEXT` from an operator sends TEXT
   as CW by `ic705.py cw TEXT --tx`, so the `[tx]` limits, the SWR stop and the
   watchdog apply. The bot answers "Sent." with what was keyed, or "NOT sent."
@@ -269,7 +303,7 @@ conversation, including with an agent that controls the radio. The bot only
 acts on its own commands: `!tx TEXT`, `!sidetone TEXT`, `!stop` (stop sending
 now), `!status` and `!help`.
 
-The bot answers only the `operators` named in `matrix.toml`. Anyone else in
+The bot answers only the `operators` named in `[matrix]`. Anyone else in
 the room is ignored entirely: no commands (not even `!help`), no refusals,
 no assistant.
 
@@ -278,7 +312,7 @@ transmitting, by `ic705.py cw TEXT --sidetone`. It works whatever `transmit`
 is set to, and with menu 0112 on the bridge copies it back into the room, so
 it tests the whole path without going on the air.
 
-Two things guard `!tx`. `transmit` in `matrix.toml` is the master switch:
+Two things guard `!tx`. `transmit` in `[matrix]` is the master switch:
 while it is `false`, `!tx` is refused for everyone and nothing in the room can
 change that. With it `true`, only the Matrix IDs under `operators` can use
 `!tx`. Messages from before the bot started are never acted on.
@@ -286,15 +320,15 @@ change that. With it `true`, only the Matrix IDs under `operators` can use
 Setting up:
 
 1. Make a Matrix account for the bot and put its access token in
-   `matrix.toml` (git ignores that file).
+   `ic705.toml` (git ignores that file).
 2. Make a room with encryption **off** (the bot cannot read encrypted rooms;
    it refuses to start in one) and invite the bot.
 3. Put your own Matrix ID in `operators`.
-4. Have `code-smore` on PATH for receive.
+4. Have the decoder working for receive.
 
 ### The assistant
 
-Fill in `[agent]` in `matrix.toml` (`base_url`, `api_key`, `model`) and the
+Fill in `[matrix.agent]` in `ic705.toml` (`base_url`, `api_key`, `model`) and the
 bridge gains an assistant on any OpenAI-compatible chat API (`agent.py`):
 
 - **It works the radio for you.** It answers an operator, and only when
@@ -317,51 +351,22 @@ which makes `ic705.py` refuse (`raw` already refuses transmit bytes), and a
 turn started by received CW gets no shell at all, since anyone can send text
 over the air. This is a guard against mistakes, not a wall: its shell is the
 harness's own, so a determined program could unset the variable or write to
-the serial port, and it can read `matrix.toml`. Run it in the container, and
+the serial port, and it can read `ic705.toml`. Run it in the container, and
 use a model and an API you trust: what it reads and runs is sent there.
 
-A decoder makes letters out of band noise (lone E's, S's and T's), so the
-bridge gates what it posts: copy only counts if the radio's audio had a signal
-over the noise when it was heard, by the same test the recorder uses
-(`signal_gate`, `gate_db` and `gate_seconds` in `matrix.toml`). What is
-dropped shows in the service's log as "dropped, no signal".
+The bridge tells the room when the radio is switched off, unplugged, back on,
+or taken out of CW, so that nothing is copied (`radio_notices = false` to keep
+quiet about that), and when the decoder is not working.
 
-Voices and data decode as nonsense, so the bridge copies only while the radio
-is in CW or CW-R. In any other mode it posts no copy and asks the assistant
-for no hints; it says so in the room, and again when copying goes on (not with
-`radio_notices = false`). It checks the mode every 2 seconds. Set
-`cw_only = false` in `matrix.toml` to copy in every mode, for example to read
-CW while listening in SSB. The recorder is not affected: it records signals in
-every mode.
+## Running it all the time
 
-To run it all the time, beside the recorder:
+`serve.py` runs what is enabled in `ic705.toml`. If one part stops it stops
+the rest and exits, so that systemd starts them all again.
 
-```
-cp systemd/ic705-matrix.service ~/.config/systemd/user/      # check the path in it
-systemctl --user daemon-reload
-systemctl --user enable --now ic705-matrix
-journalctl --user -u ic705-matrix -f                          # what it copies and says
-```
-
-Run like that it looks after itself: if the decoder stops or is not installed
-it says so in the room once and tries again every 20 seconds, and it tells
-the room when the radio is switched off, unplugged, or back on
-(`radio_notices = false` in `matrix.toml` to keep quiet about that). A
-service does not have your own `~/bin` on its PATH, so the bridge adds
-`~/bin`, `~/.local/bin` and `~/.cargo/bin` when it looks for the decoder.
-
-With code-smore's older FFT decoder (`--legacy-decoder`) the decoder listens
-at one pitch (`--tone`), so a station is only copied when
-it is tuned to sound at that pitch. With menu 0112 on (sidetone in the USB
-audio) the decoder would also copy your own sending; the bot ignores the
-decoder while it is transmitting and for a moment after.
-
-## Running it all in a container
-
-The recorder and the Matrix bridge, with code-smore, in one podman container
-run by systemd (a quadlet). The container is the sandbox: it has the harness,
-the radio's serial ports and sound card, the Matrix settings and the
-recordings folder, and nothing else of yours.
+In a podman container run by systemd (a quadlet), which brings code-smore with
+it. The container is the sandbox: it has the harness, the radio's serial ports
+and sound card, `ic705.toml`, the presets and recordings folders, and this
+machine's network, and nothing else of yours.
 
 ```
 container/rebuild                 build the image from GitHub (the pushed harness and code-smore)
@@ -373,23 +378,30 @@ journalctl --user -u ic705 -f     # what it hears, copies and says
 podman exec -it ic705 ./ic705.py status      # a harness command inside it
 ```
 
+Or without a container, from the checkout (not both):
+
+```
+cp systemd/ic705-serve.service ~/.config/systemd/user/     # check the path in it
+systemctl --user daemon-reload
+systemctl --user enable --now ic705-serve
+journalctl --user -u ic705-serve -f
+loginctl enable-linger "$USER"                               # to run without being logged in
+```
+
 What runs is what the image was built from: to change it, push to GitHub (or
 edit locally) and run `container/rebuild` again, which also restarts the
 service. `--local` takes the working trees as they are, uncommitted changes
-included, but never the files git ignores, so `matrix.toml`, recordings and
+included, but never the files git ignores, so `ic705.toml`, recordings and
 build output stay out of the image. The log's first line says which revisions
 are running.
 
-`matrix.toml` and `ic705.toml` are read from your checkout, not from the
-image: edit them there and `systemctl --user restart ic705`. `ic705.toml`
-holds the call sign, the `[tx]` limits, `[cw] roger_seconds` and the
-recorder's `[record]` options.
+`ic705.toml` is read from your checkout, not from the image: edit it there and
+`systemctl --user restart ic705`. Presets are the checkout's too.
 
 The container is given all of `/dev` rather than the radio's two device
 files, because those are made anew each time the radio is plugged in. It
-runs as you, so it can open only what you can. Do not run it together with
-the two services under `systemd/`, which do the same jobs outside a
-container.
+runs as you, so it can open only what you can. It uses this machine's network
+directly, so that the rig page can listen on the address set in `[web]`.
 
 ## Presets: the whole radio state
 
@@ -486,18 +498,9 @@ progress and stops listening; when the radio is back it starts again by
 itself, learning the noise floor afresh. If it has no permission for the
 serial port it cannot ask, says so once, and listens regardless.
 
-To run that all the time, as a systemd user service:
-
-```
-cp systemd/ic705-record.service ~/.config/systemd/user/     # check the paths in it
-systemctl --user daemon-reload
-systemctl --user enable --now ic705-record
-journalctl --user -u ic705-record -f                         # what it is doing
-loginctl enable-linger "$USER"                               # to run without being logged in
-```
-
-It records into `recordings/` beside the harness. `./ic705.py` commands, the
-rig page and the Matrix bridge all work while it runs.
+`serve.py` runs that all the time, into `recordings/` beside the harness (see
+[Running it all the time](#running-it-all-the-time)). `./ic705.py` commands
+work while it runs.
 
 `record OUTDIR --active --from FILE.wav` does the same to a recording you
 already have: the signals in an hour-long file come out as short files, named
@@ -560,7 +563,8 @@ Nothing transmits unless the command line has `--tx`. With it:
   keying" and "PTT off" are sent, receive is confirmed and the power is put
   back. The one thing left out is keying the radio.
 
-The limits live in `ic705.toml`, next to `ic705.py`:
+The limits live in `ic705.toml`, next to `ic705.py` (see `ic705.example.toml`
+for everything that goes in it):
 
 ```toml
 callsign = "N0CALL"           # fills {call} in keyer texts and presets

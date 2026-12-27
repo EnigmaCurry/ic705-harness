@@ -31,6 +31,7 @@ from pathlib import Path
 
 import audio
 import civ
+import copylog
 from civ import CivError
 
 HERE = Path(__file__).resolve().parent
@@ -1687,6 +1688,7 @@ def cmd_cw(args, cfg):
                 key = KeyLine(key_path)
                 if key.port.raised:
                     time.sleep(0.3)
+            copylog.sending("sidetone", seconds + 2)
             key_parts(r, parts, wpm, check, key, hold)
         else:
             with Transmit(r, cfg, args, seconds, cw=True, key_path=key_path) as tx:
@@ -1700,8 +1702,11 @@ def cmd_cw(args, cfg):
                           + f", about {seconds - 2:.1f} s.")
                     time.sleep(1)
                 else:
+                    copylog.sending("tx", seconds + 2)
                     key_parts(r, parts, wpm, lambda: None, tx.key, hold)
     finally:
+        if copylog.sending_now():
+            copylog.sending("tx" if args.tx else "sidetone", 0)
         if key:
             key.close()
         if r.func("break-in") != old_bk:

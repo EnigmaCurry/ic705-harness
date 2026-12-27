@@ -1,0 +1,88 @@
+# Settings for the IC-705 harness. Copy to ic705.toml and fill in:
+#
+#   cp ic705.example.toml ic705.toml && chmod 600 ic705.toml
+#
+# ic705.toml may hold tokens and API keys, so git ignores it. Never commit it.
+# What is commented out here shows the default. See README.md.
+
+callsign = "N0CALL"           # fills {call} in keyer texts and presets
+
+# port = "/dev/ttyACM1"       # default: found by USB name
+# address = 0xA4
+# audio_source = "..."        # PipeWire node names, if not found automatically
+# audio_sink = "..."
+
+[tx]                          # limits on every transmission the harness makes
+max_power_pct = 10
+max_seconds = 30
+max_swr = 3.0
+
+# [cw]
+# roger_seconds = 2.0         # how long the dah of a proper Roger is held
+
+# ---- the services: ./serve.py runs those that are enabled ----
+
+[record]                      # the recorder: a file for each signal, in recordings/
+enabled = true
+# threshold_db = 6            # how far over the noise counts as a signal
+# hang = 90                   # seconds without a signal that end a file
+# pre = 5                     # seconds kept from before the signal
+
+[decoder]                     # copies CW, for the rig page and the Matrix bridge
+enabled = true
+# Any program that prints what it copies, a line at a time. --tone is the pitch
+# a station is heard at, --wpm the rough speed to expect.
+# command = "code-smore receive --device pipewire --wpm 20 --tone 600 --threshold 0.03 --text"
+# stdin = false               # true: it gets the radio's audio on standard input, as WAV
+# cw_only = true              # copy only while the radio is in CW or CW-R: voices decode as nonsense
+# signal_gate = true          # keep only copy that came with a signal over the noise,
+# gate_db = 6.0               # this far over it,
+# gate_seconds = 8.0          # this recently (the decoder runs behind the audio)
+# quiet_seconds = 3.0         # a transmission is over after this long without its signal,
+# settle_seconds = 8.0        # and its message finished this long after that
+# lag = 5.0                   # copy this soon after our own sending ended is still ours
+
+[web]                         # the rig page
+enabled = true
+# host = "127.0.0.1"          # this machine only. An address of this machine, or "0.0.0.0" for all
+#                             # of them, opens it to that network: there is no password
+# port = 7050
+# transmit = false            # true: the page may send CW, and change power, mic, VOX, break-in
+# names = ["shack.lan"]       # names it may be opened by, besides this machine's addresses
+
+[matrix]                      # the Matrix bridge: CW in a chat room
+enabled = false
+homeserver = "https://matrix.example.org"
+access_token = ""             # of the bot's own account
+# The room: its ID (!abc:example.org) or an alias (#cw:example.org).
+# Encryption must be off in it. Invite the bot; it joins when started.
+room = "#cw:example.org"
+# The bot answers these Matrix IDs and nobody else. An operator sends CW by
+# typing "!tx TEXT" in the room; it goes on the air under the station's call
+# sign. Nothing else typed in the room is ever sent.
+operators = ["@you:example.org"]
+# The master switch. false: "!tx" is refused for everyone, and nothing in the
+# room can turn it on.
+transmit = false
+# wpm = 0                     # key speed for sending; 0 leaves the radio's own setting
+# radio_notices = true        # say in the room when the radio is switched off, or leaves CW
+# hint_minutes = 10           # how long the assistant's hint can still be sent with !ok
+
+# An assistant in the room, on any OpenAI-compatible chat API (agent.py).
+# Leave base_url empty for none. A message from an operator that addresses it
+# by its @ name is a request to it (nothing else said in the room reaches it):
+# it can run shell commands in the harness's directory to read and change the
+# radio. When CW is received it offers a hint for the reply. It is not given a
+# way to transmit: only an operator's "!tx TEXT" or "!ok" does.
+#
+# What it reads and runs is sent to that API. Its shell is the harness's own
+# (in the container: the container), so it can read this file.
+[matrix.agent]
+base_url = ""                 # https://api.openai.com/v1, or http://127.0.0.1:11434/v1 for one on this machine
+api_key = ""
+model = ""
+hints = true                  # offer a hint when CW is received
+mention = true                # answer an operator only when addressed by its @ name; false: every message of theirs
+shell = true                  # may run commands for an operator
+show_commands = true          # say each command in the room as it runs
+instructions = ""             # more for it to know: your name, QTH, rig, habits
