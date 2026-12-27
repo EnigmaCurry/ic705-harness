@@ -54,6 +54,8 @@ class Decoder:
         self.ic705 = ic705 or [IC705]
         self.copied = queue.Queue()     # lines from the decoder
         self.procs = []
+        self.settled = self.guess = ""  # what the decoder has settled on in this run, and all of it with its latest guess
+        self.guess_heard = []           # when each character of that guess was heard
         self.spans = []                 # our own sendings: ["tx" or "sidetone", when it began, when it ended]
         self.ours_heard = False         # its signal was in the audio, so there is copy of it to come
         self.ours_copied = False        # some of that copy has arrived
@@ -103,7 +105,7 @@ class Decoder:
         if not program:
             return f"{cmd[0]} is not installed"
         if os.path.basename(program) == "code-smore" and "receive" in cmd and "--json" not in cmd:
-            cmd = [a for a in cmd if a != "--text"] + ["--json", "--no-preview"]       # says when each character was heard
+            cmd = [a for a in cmd if a != "--text"] + ["--json"]       # says when each character was heard
         feed = None
         if self.cfg["stdin"]:
             feed = subprocess.Popen([*self.ic705, "stream", "--wav"], stdout=subprocess.PIPE)
@@ -112,21 +114,56 @@ class Decoder:
         self.procs = [p for p in (feed, dec) if p]
         if feed:
             feed.stdout.close()
+        self.settled, self.guess, self.guess_heard = "", "", []
+        self.copied.put({"tail": []})
         for line in dec.stdout:
-            pieces = self.pieces(line)
-            if not pieces:
-                continue
-            heard = pieces[0][1]
-            if self.paused or (time.monotonic() - self.resumed < self.cfg["lag"] if heard is None else heard < self.resumed):
-                continue                # not CW, or (the decoder runs behind) heard before it was CW again
-            if self.cfg["signal_gate"] and not self.signal_near(heard):
-                print(f"dropped, no signal: {''.join(text for text, _ in pieces)}", flush=True)     # a decoder makes letters out of noise
-                continue
-            self.copied.put(pieces)
+            pieces, tail = self.pieces(line), self.tail(line)
+            if tail is not None:
+                self.copied.put({"pieces": pieces if self.counts(pieces) else [], "tail": tail})
+            elif self.counts(pieces):
+                self.copied.put(pieces)
         code = dec.wait()
         if feed:
             feed.terminate()
         return f"the decoder stopped (exit {code})"
+
+    def counts(self, pieces):
+        """Is this copy to be kept?"""
+        if not pieces:
+            return False
+        heard = pieces[0][1]
+        if self.paused or (time.monotonic() - self.resumed < self.cfg["lag"] if heard is None else heard < self.resumed):
+            return False                # not CW, or (the decoder runs behind) heard before it was CW again
+        if self.cfg["signal_gate"] and not self.signal_near(heard):
+            print(f"dropped, no signal: {''.join(text for text, _ in pieces)}", flush=True)     # a decoder makes letters out of noise
+            return False
+        return True
+
+    def tail(self, line):
+        """The decoder's guess at what it has not settled on yet, as [(character, about when it was heard)].
+        code-smore settles its copy in steps of a few seconds, and in between prints a "preview" twice a
+        second: everything so far, with a guess at the newest characters, which may still change.
+        None if this line does not change it."""
+        try:
+            said = json.loads(line) if line.startswith("{") else {}
+            if "preview" in said:
+                self.guess = str(said["preview"])
+            elif said.get("committed"):
+                self.settled += said["committed"]
+            else:
+                return None
+        except (ValueError, KeyError, TypeError):
+            return None
+        if not self.guess:
+            return None                 # it prints no previews
+        now, n = time.monotonic(), len(self.settled)
+        self.guess_heard = self.guess_heard[:len(self.guess)]
+        self.guess_heard += [now - 0.7] * (len(self.guess) - len(self.guess_heard))
+        if self.paused or not self.guess.startswith(self.settled):
+            return []
+        signals = [self.last_signal, *self.signals]
+        return [(ch, at) for ch, at in zip(self.guess[n:], self.guess_heard[n:]) if at >= self.resumed
+                and (not self.cfg["signal_gate"] or any(abs(t - at) <= 1.5 for t in signals))]
 
     def pieces(self, line):
         """What a line from the decoder copies: [(text, when it was heard, or None if it does not say)]."""
@@ -263,6 +300,7 @@ class Decoder:
         its own message ("tx" or "sidetone"), and what follows it another, which can be open side by
         side while the decoder catches up. Without the detector, the copy is written once the decoder goes quiet."""
         messages = {}                   # over -> its message being filled in
+        tail = []                       # the decoder's guess at the newest characters (see `tail`)
 
         def message(over):
             if over not in messages:
@@ -271,9 +309,11 @@ class Decoder:
 
         def show(over, m):
             """Put it in the log if it changed."""
-            now = (self.over_kind(over), m["text"].strip())
+            guess = "".join(ch for ch, heard in tail if self.over_at(heard) == over).rstrip()
+            now = (self.over_kind(over), m["text"].strip(), guess if m["text"].strip() else guess.lstrip())
             if now != m["shown"]:
-                m["id"], m["shown"] = self.log(*now, this=m["id"]), now
+                spaced = now[2] and m["text"][-1:].isspace() and now[1]
+                m["id"], m["shown"] = self.log(*now[:2], this=m["id"], tail=" " * bool(spaced) + now[2]), now
 
         def finish(over, whole=True):
             m = messages.pop(over)
@@ -289,7 +329,10 @@ class Decoder:
         since = None                    # when the present signal started
         while not self.stopping.is_set():
             try:
-                pieces = self.pieces(self.copied.get(timeout=0.25))
+                copy = self.copied.get(timeout=0.25)
+                if isinstance(copy, dict):
+                    copy, tail = copy.get("pieces", []), copy["tail"]
+                pieces = self.pieces(copy)
             except queue.Empty:
                 pieces = []
             now = time.monotonic()
@@ -354,11 +397,11 @@ class Decoder:
             return None
         return " ".join(v["text"] for v in sent)
 
-    def log(self, kind, text, done=False, sent=None, this=None):
+    def log(self, kind, text, done=False, sent=None, this=None, tail=""):
         """A message being copied, as it stands, to the copy log. Returns its id: `this`, or a new one."""
         if this is None:
             this = self.last_id = max(int(time.time() * 1000), self.last_id + 1)
-        more = {}
+        more = {"tail": tail} if tail else {}
         if sent:
             wrong = copylog.misses(sent, text)
             more = {"sent": sent} if wrong is None else {"sent": sent, "wrong": wrong}

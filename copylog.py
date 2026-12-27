@@ -5,7 +5,9 @@ recordings folder, so that programs which do not otherwise know of each other
 copy.jsonl    one JSON object a line, written by decoder.py, read by the rig page
               (web.py) and the Matrix bridge (matrix.py). A
               message being copied is written again, whole, as it grows: the
-              last line with its `id` is the one that counts.
+              last line with its `id` is the one that counts. Until it is done it can
+              have a `tail`: the decoder's guess at what comes after `text`, which
+              may still change.
 decoder.json  what the decoder is doing, written by decoder.py every few seconds
 sending.json  written by `ic705.py cw` while it sends, and when it is done: what it sends
 identified.json  written by `ic705.py cw` when it has sent our call sign on the air: when

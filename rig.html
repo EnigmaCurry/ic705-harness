@@ -259,6 +259,7 @@
   @keyframes blink { 50% { opacity: 0; } }
   .heard .prosign { color: #ff7ac6; font-weight: 700; cursor: help; } .heard .prosign.one { text-decoration: overline; }     /* .one: keyed as one character */
   .heard .qcode { color: #6fa8ff; font-weight: 700; cursor: help; }
+  .heard .soft { opacity: .6; }                 /* the newest letters, which the decoder may still change */
   .heard .cq { color: var(--green); font-weight: 700; }
   .heard u { color: var(--red); text-decoration-thickness: 2px; text-underline-offset: .2em; }
   .heard small { display: block; font-size: .8rem; color: var(--dim); }
@@ -1158,12 +1159,13 @@ function readCodes(doc) {
   walk(doc); copyDrawn = ""; drawCopy();
 }
 // Copy as HTML. `wrong`: the positions that the decoder missed. <BK> is the prosign keyed as one character,
-// BK its letters. AR and AS as letters are Arkansas and a word, but AR at the very end is the prosign.
-function copyHtml(text, wrong) {
+// BK its letters. From position `soft` on it is a guess that may still change. AR and AS as letters are Arkansas and a word, but AR at the very end is the prosign.
+function copyHtml(text, wrong, soft = Infinity) {
   const parts = [...text.matchAll(/<(?:AR|AS|BK|BT|HH|KN|SK)>|R~|[+=<]|\s+|[^\s+=<]+/g)];
   return parts.map((m, n) => {
     const t = m[0], name = t.length > 1 && t[0] === "<" ? t.slice(1, -1) : t, from = m.index + (name === t ? 0 : 1);
-    const inner = [...name].map((ch, i) => wrong.has(from + i) ? `<u>${esc(ch)}</u>` : esc(ch)).join("");
+    const plain = [...name].map((ch, i) => wrong.has(from + i) ? `<u>${esc(ch)}</u>` : esc(ch)), firm = Math.max(0, soft - from);
+    const inner = plain.slice(0, firm).join("") + (firm < plain.length ? `<span class="soft">${plain.slice(firm).join("")}</span>` : "");
     const mark = (kind, title) => `<span class="${kind}" title="${esc(title)}">${inner}</span>`;
     if (name !== t) return mark("prosign one", `${name}: ${SIGNS[name] || "prosign"}`);
     if (t === "+") return mark("prosign", "AR: end of message. Or a plus sign: they are the same in Morse.");
@@ -1183,11 +1185,11 @@ $("copy").addEventListener("scroll", () => { const box = $("copy"); if (box.clie
 new ResizeObserver(() => { if (copyFollows) copyToEnd(); }).observe($("copy"));      // (also when its tab is opened)
 function drawCopy() {
   const only = $("cqonly").classList.contains("on");
-  const list = copied.filter(m => !only || /\bCQ\b/.test(m.sent || m.text));
+  const list = copied.filter(m => !only || /\bCQ\b/.test(m.sent || m.text + (m.tail || "")));
   const html = list.map(m => {
     const live = !m.done && Date.now() / 1000 - m.t < 120;      // (one never finished: the decoder was stopped)
     // of our own sending, what was really sent, with what the decoder missed marked, and its version below
-    const words = copyHtml(m.sent || m.text, new Set(m.wrong)) + (m.wrong ? `<small title="what the decoder made of our own signal">${m.text ? "decoded: " + esc(m.text) : "nothing was decoded"}</small>` : "") + meaning(m);
+    const words = copyHtml(m.sent || m.text + (live && m.tail || ""), new Set(m.wrong), m.sent ? Infinity : m.text.length) + (m.wrong ? `<small title="what the decoder made of our own signal">${m.text ? "decoded: " + esc(m.text) : "nothing was decoded"}</small>` : "") + meaning(m);
     const at = new Date(m.id), time = at.toTimeString().slice(0, 5), today = at.toDateString() === new Date().toDateString();
     return `<div class="heard ${esc(m.kind)}${live ? " live" : ""}" data-id="${esc(m.id)}"><time title="${esc(at.toLocaleString())}">${today ? "" : `${at.getMonth() + 1}/${at.getDate()} `}${time} ${esc(m.freq || "")}</time><i>${{rx: "RX", tx: "TX", sidetone: "TONE"}[m.kind] || ""}</i><span class="text">${words}</span></div>`;
   }).join("") || `<p class="none">${only && copied.length ? "No CQ in the copy yet." : "Nothing copied yet."}</p>`;

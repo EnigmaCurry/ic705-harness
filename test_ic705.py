@@ -1682,6 +1682,36 @@ class MatrixBridge(unittest.TestCase):
         (text, heard), = d.pieces('{"committed":"K","now":9.0,"tokens":[["K",7.0]]}')
         self.assertAlmostEqual(time.monotonic() - heard, 2.0, delta=0.2)
 
+    def test_the_newest_letters_show_before_the_decoder_settles_on_them(self):
+        d = decoder.Decoder({"signal_gate": False})
+        texts = lambda line: "".join(ch for ch, _ in d.tail(line))
+        self.assertIsNone(d.tail('{"t":1,"committed":"E"}'))         # no previews: nothing to guess
+        d.settled = ""
+        self.assertEqual(texts('{"t":2,"preview":"CQ XE"}'), "CQ XE")
+        self.assertEqual(texts('{"t":2.5,"preview":"CQ XP"}'), "CQ XP")
+        self.assertEqual(texts('{"t":2,"committed":"CQ","now":2.5,"tokens":[["CQ",1]]}'), " XP")
+        self.assertEqual(texts('{"t":3,"preview":"CQ XP B"}'), " XP B")
+        self.assertIsNone(d.tail('{"t":3,"end":true}'))
+        d.cfg["signal_gate"] = True                                 # and not out of noise
+        self.assertEqual(texts('{"t":4,"preview":"CQ XP BE"}'), "")
+
+        d = decoder.Decoder({"settle_seconds": 1.0, "quiet_seconds": 0.5})
+        d.tuned, d.listening = lambda: "144.060", True
+        now = d.last_signal = time.monotonic()
+        d.we_send("tx", now - 20, now - 5)
+        d.copied.put({"pieces": [("TU ", now - 8), ("W1", now - 4)], "tail": [("A", now - 1), ("W", now - 1)]})
+        threading.Thread(target=d.writer, daemon=True).start()
+        self.addCleanup(d.stop)
+        newest = lambda: [(e["kind"], e["text"], e.get("tail"), e["done"]) for e in copylog.read()]
+        def wait(what):
+            end = time.monotonic() + 6
+            while what not in newest() and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertIn(what, newest())
+        wait(("rx", "W1", "AW", False))
+        d.copied.put({"pieces": [("AW", now - 1)], "tail": []})
+        wait(("rx", "W1AW", None, True))
+
     def test_a_reply_is_not_added_to_what_we_sent(self):
         script = os.path.join(self.tmp.name, "decoder.py")
         go = os.path.join(self.tmp.name, "go")

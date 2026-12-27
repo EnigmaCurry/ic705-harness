@@ -380,6 +380,10 @@ anything that prints what it copies will do (`command` in `[decoder]`). It is
 looked for on PATH and in `~/bin`, `~/.local/bin` and `~/.cargo/bin`. If it
 stops or is not installed, it is tried again every 20 seconds.
 
+- **The rig page shows letters about a second after they are sent.** code-smore settles
+  on its copy in steps of a few seconds; until then the page shows its guess,
+  fainter, and the last letters may change as more is heard. The Matrix room gets
+  only what is settled.
 - **One transmission is one message**, filled in as the copy arrives and
   finished when the signal stops.
 - **Our own sending** is copied too (with menu 0112 on, the sidetone is in the
