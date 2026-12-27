@@ -474,6 +474,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "presets": self.rig.presets()})
         if self.path == "/api/channels":
             return self.send(200, self.rig.channels)
+        if self.path == "/api/reference":
+            return self.send(200, (HERE / "reference.json").read_bytes())
         if self.path == "/api/copy":
             return self.send(200, copylog.read(100))
         if self.path == "/api/state":

@@ -1,0 +1,969 @@
+{
+ "title": "Reference",
+ "pages": [
+  {
+   "title": "Band plan",
+   "about": "US: license classes and customary use",
+   "note": "US rules (FCC), with the customary use of each part (ARRL). Checked December 2026.",
+   "pages": [
+    {
+     "title": "160 m",
+     "about": "1.8–2.0",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "note": "General, Advanced and Extra",
+       "columns": ["MHz", "Modes"],
+       "rows": [
+        ["1.800–2.000", "CW, data, phone, image"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["1.800–2.000", "CW"],
+        ["1.800–1.810", "digital modes"],
+        ["1.810@CW", "CW QRP"],
+        ["1.843–2.000", "SSB, SSTV and other wide modes"],
+        ["1.910@LSB", "SSB QRP"],
+        ["1.995–2.000", "experimental"],
+        ["1.999–2.000", "beacons"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "80 m",
+     "about": "3.5–4.0",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "columns": ["License", "MHz", "Modes"],
+       "rows": [
+        ["Technician", "3.525–3.600", "CW only"],
+        ["General", "3.525–3.600", "CW, data"],
+        ["General", "3.800–4.000", "CW, phone, image"],
+        ["Advanced", "3.525–3.600", "CW, data"],
+        ["Advanced", "3.700–4.000", "CW, phone, image"],
+        ["Extra", "3.500–3.600", "CW, data"],
+        ["Extra", "3.600–4.000", "CW, phone, image"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["3.570–3.600", "RTTY, data"],
+        ["3.590", "RTTY, data DX"],
+        ["3.790–3.800", "DX window"],
+        ["3.845@LSB", "SSTV"],
+        ["3.885@AM", "AM calling"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "60 m",
+     "about": "four channels and 5.3515–5.3665",
+     "note": "General, Advanced and Extra, as a secondary user: do not interfere with other services. No signal wider than 2.8 kHz. These are the rules since February 13, 2026; the old channel at 5.3585 is now inside the segment.",
+     "blocks": [
+      {
+       "title": "Channels, 100 W ERP",
+       "columns": ["USB dial", "CW, data center"],
+       "rows": [
+        ["5.3305@USB", "5.332@CW"],
+        ["5.3465@USB", "5.348@CW"],
+        ["5.3715@USB", "5.373@CW"],
+        ["5.4035@USB", "5.405@CW"]
+       ]
+      },
+      {
+       "title": "Segment, 9.15 W ERP",
+       "columns": ["MHz", "Modes"],
+       "rows": [
+        ["5.3515–5.3665", "CW, data, USB phone"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "40 m",
+     "about": "7.0–7.3",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "columns": ["License", "MHz", "Modes"],
+       "rows": [
+        ["Technician", "7.025–7.125", "CW only"],
+        ["General", "7.025–7.125", "CW, data"],
+        ["General", "7.175–7.300", "CW, phone, image"],
+        ["Advanced", "7.025–7.125", "CW, data"],
+        ["Advanced", "7.125–7.300", "CW, phone, image"],
+        ["Extra", "7.000–7.125", "CW, data"],
+        ["Extra", "7.125–7.300", "CW, phone, image"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["7.040", "RTTY, data DX"],
+        ["7.080–7.125", "RTTY, data"],
+        ["7.171@LSB", "SSTV"],
+        ["7.290@AM", "AM calling"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "30 m",
+     "about": "10.10–10.15",
+     "note": "No phone on this band.",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "note": "General, Advanced and Extra",
+       "columns": ["MHz", "Modes"],
+       "rows": [
+        ["10.100–10.150", "CW, data"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["10.130–10.140", "RTTY"],
+        ["10.140–10.150", "packet"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "20 m",
+     "about": "14.00–14.35",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "columns": ["License", "MHz", "Modes"],
+       "rows": [
+        ["General", "14.025–14.150", "CW, data"],
+        ["General", "14.225–14.350", "CW, phone, image"],
+        ["Advanced", "14.025–14.150", "CW, data"],
+        ["Advanced", "14.175–14.350", "CW, phone, image"],
+        ["Extra", "14.000–14.150", "CW, data"],
+        ["Extra", "14.150–14.350", "CW, phone, image"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["14.070–14.095", "RTTY"],
+        ["14.095–14.0995", "packet"],
+        ["14.100@CW", "NCDXF beacons: keep clear"],
+        ["14.1005–14.112", "packet"],
+        ["14.230@USB", "SSTV"],
+        ["14.286@AM", "AM calling"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "17 m",
+     "about": "18.068–18.168",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "note": "General, Advanced and Extra",
+       "columns": ["MHz", "Modes"],
+       "rows": [
+        ["18.068–18.110", "CW, data"],
+        ["18.110–18.168", "CW, phone, image"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["18.100–18.105", "RTTY"],
+        ["18.105–18.110", "packet"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "15 m",
+     "about": "21.00–21.45",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "columns": ["License", "MHz", "Modes"],
+       "rows": [
+        ["Technician", "21.025–21.200", "CW only"],
+        ["General", "21.025–21.200", "CW, data"],
+        ["General", "21.275–21.450", "CW, phone, image"],
+        ["Advanced", "21.025–21.200", "CW, data"],
+        ["Advanced", "21.225–21.450", "CW, phone, image"],
+        ["Extra", "21.000–21.200", "CW, data"],
+        ["Extra", "21.200–21.450", "CW, phone, image"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["21.070–21.110", "RTTY, data"],
+        ["21.340@USB", "SSTV"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "12 m",
+     "about": "24.89–24.99",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "note": "General, Advanced and Extra",
+       "columns": ["MHz", "Modes"],
+       "rows": [
+        ["24.890–24.930", "CW, data"],
+        ["24.930–24.990", "CW, phone, image"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["24.920–24.925", "RTTY"],
+        ["24.925–24.930", "packet"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "10 m",
+     "about": "28.0–29.7",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "columns": ["License", "MHz", "Modes"],
+       "rows": [
+        ["Technician", "28.000–28.300", "CW, data"],
+        ["", "28.300–28.500", "CW, phone"],
+        ["General and up", "28.000–28.300", "CW, data"],
+        ["", "28.300–29.700", "CW, phone, image"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["28.000–28.070", "CW"],
+        ["28.070–28.150", "RTTY"],
+        ["28.150–28.190", "CW"],
+        ["28.200–28.300", "beacons"],
+        ["28.300–29.300", "phone"],
+        ["28.680@USB", "SSTV"],
+        ["29.000–29.200", "AM"],
+        ["29.300–29.510", "satellites"],
+        ["29.520–29.590", "repeater inputs"],
+        ["29.600@FM", "FM simplex"],
+        ["29.610–29.700", "repeater outputs"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "6 m",
+     "about": "50–54",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "note": "Technician and up",
+       "columns": ["MHz", "Modes"],
+       "rows": [
+        ["50.0–50.1", "CW only"],
+        ["50.1–54.0", "all modes"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["50.060–50.080", "beacons"],
+        ["50.100–50.125", "DX window"],
+        ["50.125@USB", "SSB calling"],
+        ["50.1–50.3", "SSB, CW"],
+        ["50.3–50.6", "all modes"],
+        ["50.6–50.8", "digital, no voice"],
+        ["50.8–51.0", "radio control"],
+        ["51.0–51.1", "Pacific DX window"],
+        ["51.12–51.48", "repeater inputs"],
+        ["51.62–51.98", "repeater outputs"],
+        ["52.0–52.48", "repeater inputs"],
+        ["52.525@FM", "FM simplex, first choice"],
+        ["52.540@FM", "FM simplex, second"],
+        ["52.5–52.98", "repeater outputs"],
+        ["53.0–53.48", "repeater inputs"],
+        ["53.5–53.98", "repeater outputs"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "2 m",
+     "about": "144–148",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "note": "Technician and up",
+       "columns": ["MHz", "Modes"],
+       "rows": [
+        ["144.0–144.1", "CW only"],
+        ["144.1–148.0", "all modes"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["144.00–144.05", "moonbounce, CW"],
+        ["144.05–144.10", "CW and weak signals"],
+        ["144.10–144.20", "moonbounce and weak-signal SSB"],
+        ["144.200@USB", "SSB calling"],
+        ["144.200–144.275", "SSB"],
+        ["144.275–144.300", "beacons"],
+        ["144.30–144.50", "satellites"],
+        ["144.60–144.90", "repeater inputs"],
+        ["144.90–145.10", "weak signals, FM simplex, packet"],
+        ["145.20–145.50", "repeater outputs"],
+        ["145.50–145.80", "experimental"],
+        ["145.80–146.00", "satellites"],
+        ["146.01–146.37", "repeater inputs"],
+        ["146.40–146.58", "simplex"],
+        ["146.520@FM", "FM simplex calling"],
+        ["146.61–147.39", "repeater outputs"],
+        ["147.42–147.57", "simplex"],
+        ["147.60–147.99", "repeater inputs"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "70 cm",
+     "about": "420–450",
+     "blocks": [
+      {
+       "title": "Who may use what",
+       "note": "Technician and up",
+       "columns": ["MHz", "Modes"],
+       "rows": [
+        ["420–450", "all modes"]
+       ]
+      },
+      {
+       "title": "Band plan",
+       "columns": ["MHz", "Use"],
+       "rows": [
+        ["432.00–432.07", "moonbounce"],
+        ["432.07–432.10", "weak-signal CW"],
+        ["432.100@USB", "CW and SSB calling"],
+        ["432.10–432.30", "CW and SSB"],
+        ["432.30–432.40", "beacons"],
+        ["435–438", "satellites"],
+        ["442–445", "repeaters"],
+        ["445–447", "shared: repeaters, simplex, links"],
+        ["446.000@FM", "FM simplex calling"],
+        ["447–450", "repeaters"]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Calling frequencies",
+   "about": "CW, SSB, FM, AM, digital, beacons",
+   "note": "Customs, not rules. Listen first, and check that your license covers it.",
+   "pages": [
+    {
+     "title": "CW",
+     "about": "QRP, FISTS, SKCC",
+     "note": "7.040 is an older QRP frequency on 40 m, and still used. FISTS is also on 7.028, SKCC on 7.120. Spread out from these once in contact.",
+     "blocks": [
+      {
+       "columns": ["Band", "QRP", "FISTS", "SKCC"],
+       "rows": [
+        ["160 m", "1.810@CW", "1.808@CW", "1.8135@CW"],
+        ["80 m", "3.560@CW", "3.558@CW", "3.550@CW"],
+        ["40 m", "7.030@CW", "7.058@CW", "7.055@CW"],
+        ["30 m", "10.106@CW", "10.118@CW", "10.120@CW"],
+        ["20 m", "14.060@CW", "14.058@CW", "14.050@CW"],
+        ["17 m", "18.096@CW", "18.085@CW", "18.080@CW"],
+        ["15 m", "21.060@CW", "21.058@CW", "21.050@CW"],
+        ["12 m", "24.906@CW", "24.908@CW", "24.910@CW"],
+        ["10 m", "28.060@CW", "28.058@CW", "28.050@CW"],
+        ["6 m", "50.060@CW", "50.085@CW", "50.090@CW"],
+        ["2 m", "144.060@CW", "144.058@CW", "144.070@CW"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "SSB",
+     "blocks": [
+      {
+       "title": "Calling",
+       "columns": ["MHz", "Band"],
+       "rows": [
+        ["50.125@USB", "6 m"],
+        ["144.200@USB", "2 m"],
+        ["432.100@USB", "70 cm"]
+       ]
+      },
+      {
+       "title": "QRP",
+       "columns": ["MHz", "Band"],
+       "rows": [
+        ["1.910@LSB", "160 m"],
+        ["3.985@LSB", "80 m"],
+        ["7.285@LSB", "40 m"],
+        ["14.285@USB", "20 m"],
+        ["18.130@USB", "17 m"],
+        ["21.385@USB", "15 m"],
+        ["24.950@USB", "12 m"],
+        ["28.885@USB", "10 m"],
+        ["144.285@USB", "2 m"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "FM",
+     "blocks": [
+      {
+       "title": "Simplex",
+       "columns": ["MHz", "Band"],
+       "rows": [
+        ["29.600@FM", "10 m"],
+        ["52.525@FM", "6 m"],
+        ["146.520@FM", "2 m"],
+        ["446.000@FM", "70 cm"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "AM and SSTV",
+     "blocks": [
+      {
+       "title": "AM",
+       "columns": ["MHz", "Band"],
+       "rows": [
+        ["3.885@AM", "80 m"],
+        ["7.290@AM", "40 m"],
+        ["14.286@AM", "20 m"]
+       ]
+      },
+      {
+       "title": "SSTV",
+       "columns": ["MHz", "Band"],
+       "rows": [
+        ["3.845@LSB", "80 m"],
+        ["7.171@LSB", "40 m"],
+        ["14.230@USB", "20 m"],
+        ["21.340@USB", "15 m"],
+        ["28.680@USB", "10 m"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "FT8, FT4 and WSPR",
+     "about": "dial frequencies",
+     "note": "USB with data on, as WSJT-X sets it.",
+     "blocks": [
+      {
+       "columns": ["Band", "FT8", "FT4", "WSPR"],
+       "rows": [
+        ["160 m", "1.840@USB-D", "", "1.8366@USB-D"],
+        ["80 m", "3.573@USB-D", "3.575@USB-D", "3.5686@USB-D"],
+        ["60 m", "5.357@USB-D", "5.357@USB-D", ""],
+        ["40 m", "7.074@USB-D", "7.0475@USB-D", "7.0386@USB-D"],
+        ["30 m", "10.136@USB-D", "10.140@USB-D", "10.1387@USB-D"],
+        ["20 m", "14.074@USB-D", "14.080@USB-D", "14.0956@USB-D"],
+        ["17 m", "18.100@USB-D", "18.104@USB-D", "18.1046@USB-D"],
+        ["15 m", "21.074@USB-D", "21.140@USB-D", "21.0946@USB-D"],
+        ["12 m", "24.915@USB-D", "24.919@USB-D", "24.9246@USB-D"],
+        ["10 m", "28.074@USB-D", "28.180@USB-D", "28.1246@USB-D"],
+        ["6 m", "50.313@USB-D", "50.318@USB-D", "50.293@USB-D"],
+        ["2 m", "144.174@USB-D", "144.170@USB-D", "144.489@USB-D"],
+        ["70 cm", "432.174@USB-D", "", "432.300@USB-D"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Beacons and time",
+     "blocks": [
+      {
+       "title": "NCDXF beacons",
+       "note": "18 stations around the world take turns, 10 seconds each. Hearing one shows that the band is open to there.",
+       "columns": ["MHz", "Band"],
+       "rows": [
+        ["14.100@CW", "20 m"],
+        ["18.110@CW", "17 m"],
+        ["21.150@CW", "15 m"],
+        ["24.930@CW", "12 m"],
+        ["28.200@CW", "10 m"]
+       ]
+      },
+      {
+       "title": "Time signals",
+       "columns": ["MHz", "Station"],
+       "rows": [
+        ["2.500@AM", "WWV, WWVH"],
+        ["5.000@AM", "WWV, WWVH"],
+        ["10.000@AM", "WWV, WWVH"],
+        ["15.000@AM", "WWV, WWVH"],
+        ["20.000@AM", "WWV"],
+        ["3.330@USB", "CHU Canada"],
+        ["7.850@USB", "CHU Canada"],
+        ["14.670@USB", "CHU Canada"]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Morse code",
+   "about": "the code, prosigns, cut numbers, timing",
+   "pages": [
+    {
+     "title": "Letters and numbers",
+     "blocks": [
+      {
+       "title": "Letters",
+       "grid": [
+        ["A", ".-"],
+        ["B", "-..."],
+        ["C", "-.-."],
+        ["D", "-.."],
+        ["E", "."],
+        ["F", "..-."],
+        ["G", "--."],
+        ["H", "...."],
+        ["I", ".."],
+        ["J", ".---"],
+        ["K", "-.-"],
+        ["L", ".-.."],
+        ["M", "--"],
+        ["N", "-."],
+        ["O", "---"],
+        ["P", ".--."],
+        ["Q", "--.-"],
+        ["R", ".-."],
+        ["S", "..."],
+        ["T", "-"],
+        ["U", "..-"],
+        ["V", "...-"],
+        ["W", ".--"],
+        ["X", "-..-"],
+        ["Y", "-.--"],
+        ["Z", "--.."]
+       ],
+       "kind": "morse"
+      },
+      {
+       "title": "Numbers",
+       "grid": [
+        ["1", ".----"],
+        ["2", "..---"],
+        ["3", "...--"],
+        ["4", "....-"],
+        ["5", "....."],
+        ["6", "-...."],
+        ["7", "--..."],
+        ["8", "---.."],
+        ["9", "----."],
+        ["0", "-----"]
+       ],
+       "kind": "morse"
+      }
+     ]
+    },
+    {
+     "title": "Punctuation and prosigns",
+     "blocks": [
+      {
+       "title": "Punctuation",
+       "grid": [
+        ["?", "..--.."],
+        ["/", "-..-."],
+        [".", ".-.-.-"],
+        [",", "--..--"],
+        ["-", "-....-"],
+        ["=", "-...-"],
+        ["+", ".-.-."],
+        ["@", ".--.-."]
+       ],
+       "kind": "morse"
+      },
+      {
+       "title": "Prosigns",
+       "note": "Sent as one character, with no gap between the letters. In the box for sending, = is BT and + is AR; the others cannot be sent from it.",
+       "kind": "morse",
+       "columns": ["Sign", "Code", "Meaning"],
+       "rows": [
+        ["AR", ".-.-.", "end of message"],
+        ["BT", "-...-", "new thought, pause"],
+        ["AS", ".-...", "wait"],
+        ["KN", "-.--.", "go ahead, only the station called"],
+        ["SK", "...-.-", "end of contact"],
+        ["HH", "........", "error: what was just sent is wrong"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Cut numbers",
+     "about": "numbers sent as short letters",
+     "note": "T for 0 and N for 9 are common in contests; the others less so.",
+     "blocks": [
+      {
+       "columns": ["Number", "Sent as", ""],
+       "rows": [
+        ["0", "T", "long dash"],
+        ["1", "A", ""],
+        ["5", "E", ""],
+        ["9", "N", "5NN is 599"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Timing",
+     "blocks": [
+      {
+       "note": "A dit lasts 1.2 seconds divided by the speed in WPM: 60 ms at 20 WPM. The word PARIS is 50 dits long. Farnsworth spacing sends fast characters with longer gaps.",
+       "columns": ["Element", "Dits"],
+       "rows": [
+        ["dit", "1"],
+        ["dah", "3"],
+        ["gap inside a character", "1"],
+        ["gap between characters", "3"],
+        ["gap between words", "7"]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "CW phrasebook",
+   "about": "calling, exchange, ending, abbreviations",
+   "pages": [
+    {
+     "title": "Calling",
+     "blocks": [
+      {
+       "phrases": [
+        ["QRL?", "is the frequency in use? Ask first, twice"],
+        ["CQ CQ CQ DE {my} {my} K", "calling anyone"],
+        ["CQ POTA DE {my} {my} K", "calling from a park"],
+        ["CQ SOTA DE {my} {my} K", "calling from a summit"],
+        ["QRZ? DE {my} K", "who is calling me?"],
+        ["DE {my} {my} K", "answering a CQ: only your call sign"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Exchange",
+     "blocks": [
+      {
+       "phrases": [
+        ["GM", "good morning"],
+        ["GA", "good afternoon"],
+        ["GE", "good evening"],
+        ["TNX FER CALL", "thanks for the call"],
+        ["UR RST 599 5NN", "your report"],
+        ["NAME IS", "my name is ..."],
+        ["QTH IS", "my location is ..."],
+        ["RIG IS IC-705 5W", "my radio and power"],
+        ["ANT IS DIPOLE", "my antenna"],
+        ["WX IS SUNNY", "the weather"],
+        ["HW CPY?", "how do you copy?"],
+        ["BK", "back to you, no call signs"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Repeats and trouble",
+     "blocks": [
+      {
+       "phrases": [
+        ["AGN?", "again?"],
+        ["PSE RPT", "please repeat"],
+        ["UR CALL?", "your call sign?"],
+        ["NAME?", "your name?"],
+        ["QTH?", "your location?"],
+        ["RST?", "my report?"],
+        ["PSE QRS", "please send slower"],
+        ["QRM", "interference from other stations"],
+        ["QRN", "static"],
+        ["QSB", "your signal fades"],
+        ["SRI", "sorry"],
+        ["QRX", "wait"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Ending",
+     "blocks": [
+      {
+       "phrases": [
+        ["TNX FER QSO", "thanks for the contact"],
+        ["FB", "fine business: great"],
+        ["HPE CU AGN", "hope to see you again"],
+        ["73", "best regards"],
+        ["TU 73 E E", "thanks, best regards, and dit dit"],
+        ["QRT", "I am closing down"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "A whole contact",
+     "about": "an example, line by line",
+     "blocks": [
+      {
+       "columns": ["Sent", "What it is"],
+       "rows": [
+        ["CQ CQ CQ DE W1AW W1AW K", "W1AW calls"],
+        ["N0CALL N0CALL", "you answer (DE is optional)"],
+        ["N0CALL DE W1AW GM TNX FER CALL = UR RST 579 579 = NAME HIRAM HIRAM = QTH CT CT = HW CPY? N0CALL DE W1AW K", "report, name, place"],
+        ["W1AW DE N0CALL R GM HIRAM = UR RST 599 599 = NAME SAM SAM = QTH UT UT = HW? W1AW DE N0CALL K", "and yours"],
+        ["N0CALL DE W1AW R FB SAM = TNX FER QSO 73 + N0CALL DE W1AW SK", "W1AW ends"],
+        ["W1AW DE N0CALL R TNX HIRAM 73 + W1AW DE N0CALL SK", "you end"],
+        ["E E", "dit dit, from both"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Abbreviations",
+     "blocks": [
+      {
+       "columns": ["Short", "Meaning"],
+       "rows": [
+        ["ABT", "about"],
+        ["ADR", "address"],
+        ["AGN", "again"],
+        ["ANT", "antenna"],
+        ["BCNU", "be seeing you"],
+        ["BK", "break: back to you"],
+        ["C", "yes, correct"],
+        ["CL", "closing down"],
+        ["CPY", "copy"],
+        ["CUL", "see you later"],
+        ["CUZ", "because"],
+        ["DE", "from"],
+        ["DR", "dear"],
+        ["DX", "distant station"],
+        ["ES", "and"],
+        ["FB", "fine business: great"],
+        ["FER, FR", "for"],
+        ["FREQ", "frequency"],
+        ["GA", "good afternoon, or go ahead"],
+        ["GB", "goodbye"],
+        ["GE", "good evening"],
+        ["GM", "good morning"],
+        ["GN", "good night"],
+        ["GUD", "good"],
+        ["HI HI", "laughter"],
+        ["HPE", "hope"],
+        ["HR", "here"],
+        ["HV", "have"],
+        ["HW", "how"],
+        ["K", "go ahead, anyone"],
+        ["NR", "number, or near"],
+        ["NW", "now"],
+        ["OM", "old man: any operator"],
+        ["OP", "operator, name"],
+        ["PSE", "please"],
+        ["PWR", "power"],
+        ["R", "received"],
+        ["RIG", "radio"],
+        ["RPT", "repeat, or report"],
+        ["RX", "receiver"],
+        ["SIG", "signal"],
+        ["SRI", "sorry"],
+        ["TKS, TNX", "thanks"],
+        ["TU", "thank you"],
+        ["TX", "transmitter"],
+        ["U", "you"],
+        ["UR", "your, you are"],
+        ["VY", "very"],
+        ["WID", "with"],
+        ["WKD", "worked"],
+        ["WX", "weather"],
+        ["XYL", "wife"],
+        ["YL", "woman operator"],
+        ["73", "best regards"],
+        ["88", "love and kisses"]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "RST signal reports",
+   "about": "readability, strength, tone",
+   "blocks": [
+    {
+     "title": "Readability",
+     "rows": [
+      ["1", "unreadable"],
+      ["2", "barely readable, some words"],
+      ["3", "readable with difficulty"],
+      ["4", "readable, almost no difficulty"],
+      ["5", "perfectly readable"]
+     ]
+    },
+    {
+     "title": "Strength",
+     "rows": [
+      ["1", "faint, barely perceptible"],
+      ["2", "very weak"],
+      ["3", "weak"],
+      ["4", "fair"],
+      ["5", "fairly good"],
+      ["6", "good"],
+      ["7", "moderately strong"],
+      ["8", "strong"],
+      ["9", "extremely strong"]
+     ]
+    },
+    {
+     "title": "Tone, CW only",
+     "rows": [
+      ["1", "60 Hz AC or less, very rough"],
+      ["2", "very rough AC"],
+      ["3", "rough AC, rectified, not filtered"],
+      ["4", "rough, some filtering"],
+      ["5", "filtered, strong ripple"],
+      ["6", "filtered, clear ripple"],
+      ["7", "near pure, some ripple"],
+      ["8", "near perfect, slight ripple"],
+      ["9", "perfect"]
+     ]
+    },
+    {
+     "title": "On the S-meter",
+     "note": "The standard; real meters differ from it.",
+     "rows": [
+      ["S9, HF", "50 µV, −73 dBm"],
+      ["S9, VHF and UHF", "5 µV, −93 dBm"],
+      ["one S-unit", "6 dB"]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Phonetic alphabet",
+   "blocks": [
+    {
+     "title": "Letters",
+     "grid": [
+      ["A", "Alfa"],
+      ["B", "Bravo"],
+      ["C", "Charlie"],
+      ["D", "Delta"],
+      ["E", "Echo"],
+      ["F", "Foxtrot"],
+      ["G", "Golf"],
+      ["H", "Hotel"],
+      ["I", "India"],
+      ["J", "Juliett"],
+      ["K", "Kilo"],
+      ["L", "Lima"],
+      ["M", "Mike"],
+      ["N", "November"],
+      ["O", "Oscar"],
+      ["P", "Papa"],
+      ["Q", "Quebec"],
+      ["R", "Romeo"],
+      ["S", "Sierra"],
+      ["T", "Tango"],
+      ["U", "Uniform"],
+      ["V", "Victor"],
+      ["W", "Whiskey"],
+      ["X", "X-ray"],
+      ["Y", "Yankee"],
+      ["Z", "Zulu"]
+     ]
+    },
+    {
+     "title": "Numbers",
+     "grid": [
+      ["0", "zero"],
+      ["1", "wun"],
+      ["2", "too"],
+      ["3", "tree"],
+      ["4", "fower"],
+      ["5", "fife"],
+      ["6", "six"],
+      ["7", "seven"],
+      ["8", "ait"],
+      ["9", "niner"]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Q codes",
+   "note": "With a question mark it is a question: QRL? is the frequency in use? QTH? where are you?",
+   "blocks": [
+    {
+     "columns": ["Code", "Meaning"],
+     "rows": [
+      ["QRG", "your exact frequency is ..."],
+      ["QRH", "your frequency varies"],
+      ["QRI", "your tone is ... (1 to 3)"],
+      ["QRK", "your readability is ... (1 to 5)"],
+      ["QRL", "I am busy, or the frequency is in use"],
+      ["QRM", "interference from other stations"],
+      ["QRN", "static"],
+      ["QRO", "more power"],
+      ["QRP", "less power: 5 W or less"],
+      ["QRQ", "send faster"],
+      ["QRS", "send slower"],
+      ["QRT", "stop sending, closing down"],
+      ["QRU", "I have nothing for you"],
+      ["QRV", "I am ready"],
+      ["QRX", "wait, I will call you again"],
+      ["QRZ", "you are called by ..."],
+      ["QSA", "your strength is ... (1 to 5)"],
+      ["QSB", "your signal fades"],
+      ["QSK", "I hear between my signals: full break-in"],
+      ["QSL", "I confirm, received"],
+      ["QSO", "a contact"],
+      ["QSP", "I will relay to ..."],
+      ["QST", "calling all amateurs"],
+      ["QSX", "I am listening on ..."],
+      ["QSY", "change frequency"],
+      ["QTH", "my location is ..."],
+      ["QTR", "the time is ..."]
+     ]
+    }
+   ]
+  }
+ ]
+}

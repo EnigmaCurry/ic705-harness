@@ -942,6 +942,36 @@ class WebPage(unittest.TestCase):
         self.assertTrue(copylog.last_sending()["complete"])
         self.assertTrue(copylog.last_sending()["text"])
 
+    def test_reference_is_sound(self):
+        status, body = self.get("/api/reference")
+        self.assertEqual(status, 200)
+        codes, phrases = {}, 0
+
+        def check(page, where):
+            self.assertTrue(page["title"])
+            pages, blocks = page.get("pages", []), page.get("blocks", [])
+            self.assertTrue(pages or blocks, where)
+            self.assertEqual(len({p["title"] for p in pages}), len(pages), where)      # the page finds them by title
+            for p in pages:
+                check(p, [*where, p["title"]])
+            for b in blocks:
+                for row in b.get("rows", []):
+                    self.assertEqual(len(row), len(b.get("columns", row)), row)
+                    for mhz, _, mode in (cell.partition("@") for cell in row if "@" in cell):
+                        mode, _, data = mode.partition("-D")
+                        self.assertIn(mode, civ.MODE_CODES, row)
+                        self.assertIn(round(float(mhz) * 1e6), web.SETTABLE["radio"]["freq"], row)
+                if b.get("kind") == "morse":
+                    codes.update(b.get("grid", []))
+                for text, _ in b.get("phrases", []):
+                    nonlocal phrases
+                    phrases += 1
+                    self.assertEqual(set(text.replace("{my}", "")) - {" ", *ic705.MORSE}, set(), text)
+                    self.assertEqual([kind for kind, _ in ic705.split_rogers(text)], ["text"], text)
+        check(json.loads(body), [])
+        self.assertEqual(codes, ic705.MORSE)
+        self.assertGreater(phrases, 20)
+
     def test_page_can_be_installed_as_an_app(self):
         self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])
         status, manifest = self.get("/manifest.webmanifest")

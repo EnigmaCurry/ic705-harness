@@ -161,6 +161,8 @@ there is two ordinary R's.
 
 ![The rig page](rig.png)
 
+(The pictures here show made-up signals and contacts.)
+
 A live page of the radio: frequency, mode, filter, memory name, S-meter (power
 out while transmitting), supply, levels, functions, keyer memories, and the
 USB keying settings. It talks to the radio about five times a second and lets
@@ -170,13 +172,15 @@ go of it in between, so `./ic705.py` commands work while the page is open
 The page is one pane that fills the window and never scrolls; type, gauges and
 the scope grow and shrink with it. Ordinary, ultrawide and upright monitors
 show every panel. On a phone or in a small window the frequency and S-meter
-stay in view, and tabs choose which other panel to show with them; the COPY
-and KEYER tabs are there only while the radio is in CW. In a small window
+stay in view, and tabs choose which other panel to show with them (REF is the
+reference); the COPY and KEYER tabs are there only while the radio is in CW. In a small window
 the clock is the radio's own, and UTC is under KEYER. On an upright phone the
 green link lamp alone means ONLINE, and what does not fit in the top strip is
 shortened (RECEIVE to RCV, ON AIR to TX). Text too
 long for its panel (the CW copy, presets, keyer memories) gets ‹ › page
 buttons.
+
+![On a phone: the CW copy, and a page of the reference](rig-phone.png)
 
 Where every panel shows, they can be arranged:
 
@@ -206,6 +210,19 @@ was not transmitted. CQ ONLY leaves only the messages with a CQ in them. CQ
 and call signs stand out; where the page may transmit, tapping a call sign
 starts an answer to it (`W1AW DE N0CALL`) in the box for sending, and sends
 nothing. The panel says why when nothing is being copied.
+
+**REFERENCE** has the US band plan (who may use what, and what for), calling
+frequencies, Morse code, a CW phrasebook, RST, the phonetic alphabet and Q
+codes. The ↑ button goes back up, and the band the radio is on is marked in
+the band plan. An underlined frequency tunes there when tapped, and sets the
+mode (for FT8 and the like, USB with data on). A phrase is added to the box
+for sending CW, with your call sign filled in, where the page may transmit;
+nothing is sent. **+** opens another reference panel, up to four, each on a
+page of its own; × closes it. The text is in `reference.json`: change it to
+suit you. The band plan follows the FCC's rules and the ARRL's band plan as of
+December 2026; the rules themselves have the last word.
+
+![Three reference panels](rig-reference.png)
 
 What the page can change:
 

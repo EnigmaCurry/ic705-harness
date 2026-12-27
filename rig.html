@@ -40,14 +40,14 @@
   .deck { grid-area: deck; }
   body:not([data-tab=scope]) .scope, body:not([data-tab=meter]) .meter, body:not([data-tab=knobs]) .knobs,
   body:not([data-tab=lamps]) .lamps, body:not([data-tab=presets]) .presets, body:not([data-tab=keyer]) .keyer,
-  body:not([data-tab=copy]) .copy { display: none; }
-  .tabs { grid-template-columns: repeat(7, 1fr); } .tabs.nocw { grid-template-columns: repeat(5, 1fr); }
+  body:not([data-tab=copy]) .copy, body:not([data-tab=ref]) .ref, .panel.extra { display: none; }
+  .tabs { grid-template-columns: repeat(8, 1fr); } .tabs.nocw { grid-template-columns: repeat(6, 1fr); }
   .full { display: none !important; }            /* shown only where there is room for every panel */
 
   @media (orientation: landscape) {              /* compact, on its side */
     html { font-size: clamp(12px, min(1.8vw, 3.3vh), 20px); }
     .rack { grid-template: "top top" auto "main deck" minmax(0, 1fr) "tabs deck" auto / minmax(0, 5fr) minmax(0, 6fr); }
-    .tabs { grid-template-columns: repeat(4, 1fr); } .tabs.nocw { grid-template-columns: repeat(5, 1fr); }
+    .tabs { grid-template-columns: repeat(4, 1fr); } .tabs.nocw { grid-template-columns: repeat(3, 1fr); }
   }
 
   /* the arrangements that show every panel (these three conditions are repeated below, one at a time) */
@@ -78,7 +78,7 @@
 
   /* a panel, not a page: only text worth copying can be selected */
   body { -webkit-user-select: none; user-select: none; }
-  .preset h3, .preset p, #job, .mem span, .heard .text { -webkit-user-select: text; user-select: text; }
+  .preset h3, .preset p, #job, .mem span, .heard .text, .refbody td, .refbody p { -webkit-user-select: text; user-select: text; }
 
   .panel { position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: .6rem .7rem;
     background: linear-gradient(180deg, var(--panel-hi), var(--panel));
@@ -343,6 +343,32 @@
     line-height: 1.3; overflow-wrap: anywhere; }
   .mem b { color: var(--amber); }
   .mem span:empty::after { content: "—"; color: #33424b; }
+  /* reference */
+  .reference .head { gap: .5rem; } .reference .head .label { overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  .reference .switch { flex: none; padding: .3rem .6rem; letter-spacing: .06em; } .refup[hidden] { display: none; }
+  .refbody { font-size: .9rem; line-height: 1.35; }
+  .refbody p { margin: 0 0 .6rem; color: #8b99a5; font-size: .85rem; }
+  .refbody h3 { margin: 0 0 .25rem; font-size: .8rem; letter-spacing: .08em; color: var(--cyan); }
+  .reflink { display: grid; grid-template-columns: 1fr auto; gap: 0 .6rem; width: 100%; font: inherit; text-align: left; cursor: pointer; color: var(--ink);
+    padding: .5rem .7rem; margin-bottom: .35rem; background: #0d1114; border: 1px solid var(--edge); border-radius: .4rem; }
+  .reflink:hover { border-color: #46525c; } .reflink::after { content: "›"; color: var(--amber); grid-area: 1 / 2; }
+  .reflink b { font-weight: 700; } .reflink small { grid-column: 1; font-size: .8rem; color: var(--dim); }
+  .reflink.now { border-color: #5a4212; background: #1d1608; } .reflink.now b { color: var(--amber); }
+  .refbody table { width: 100%; border-collapse: collapse; margin-bottom: .9rem; }
+  .refbody th { text-align: left; font-size: .75rem; font-weight: 400; color: var(--dim); }
+  .refbody th, .refbody td { padding: .22rem .6rem .22rem 0; vertical-align: top; border-bottom: 1px solid #1c2227; }
+  .refbody td:first-child { color: #fff; font-weight: 700; } .refbody td:last-child, .refbody th:last-child { padding-right: 0; width: 99%; }
+  .refbody .even td, .refbody .even th { width: auto !important; }
+  .refbody .say td:first-child { width: 58%; overflow-wrap: anywhere; } .refbody .say td:last-child, .refbody .say th:last-child { width: auto; }
+  .refbody .hz { white-space: nowrap; }
+  .refbody .go { font: inherit; font-weight: 700; color: var(--amber); background: none; border: 0; padding: 0; cursor: pointer; text-align: left;
+    text-decoration: underline; text-decoration-color: #7a5a1c; text-underline-offset: .2em; }
+  .refbody .go:hover { text-decoration-color: currentColor; } .refbody .go:disabled { color: #fff; text-decoration: none; cursor: default; }
+  .refgrid { display: grid; gap: .1rem 1rem; margin-bottom: .9rem; } .refgrid span { display: flex; gap: .6rem; white-space: nowrap; } .refgrid b { color: #fff; min-width: 1ch; }
+  .morse { letter-spacing: .12em; color: var(--amber); white-space: nowrap; }
+  .refbody { container-type: inline-size; }
+  @container (max-width: 15rem) { .refbody table { font-size: .72rem; } .refbody th, .refbody td { padding-right: .3rem; } .refbody th { font-size: .68rem; } .refbody .hz { white-space: normal; } }
+  @media (max-width: 340px) { .tabs { gap: .15rem; } .tab { font-size: .6rem; letter-spacing: -.02em; } }
   .facts { margin: .6rem 0 0; display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; font-size: .82rem; line-height: 1.3; }
   .facts dt { color: var(--dim); } .facts dd { margin: 0; }
 </style>
@@ -731,8 +757,17 @@ document.querySelectorAll(".cv").forEach(el => {        // the scope: tap a sign
 });
 $("scopebtn").onclick = () => post("/api/scope", {on: !scopeOn});
 
+// ---- the reference panels: one, and copies of it opened with + where there is room for every panel ----
+const REFS = ["ref", "ref2", "ref3", "ref4"], EXTRAS = REFS.slice(1);
+for (const id of REFS) {
+  const el = document.createElement("section"); el.className = `panel deck reference ${id}${id === "ref" ? "" : " extra"}`;
+  el.innerHTML = `<div class="head"><button class="switch refup" hidden></button><span class="label"></span><button class="switch refmore full" title="another reference panel beside this one" aria-label="another reference panel">+</button>
+    <span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div><div class="paged fill refbody"></div>`;
+  $("tabs").before(el);
+}
+
 // ---- tabs (small windows) and page buttons ----
-const TABS = [["scope", "SCOPE"], ["copy", "COPY"], ["keyer", "KEYER"], ["meter", "METER"], ["knobs", "LEVELS"], ["lamps", "FUNCS"], ["presets", "PRESET"]];
+const TABS = [["scope", "SCOPE"], ["copy", "COPY"], ["keyer", "KEYER"], ["meter", "METER"], ["knobs", "LEVELS"], ["lamps", "FUNCS"], ["presets", "PRESET"], ["ref", "REF"]];
 $("tabs").innerHTML = TABS.map(([id, label]) => `<button class="tab" role="tab" data-tab="${id}">${label}</button>`).join("");
 const CW_TABS = ["copy", "keyer"];       // these exist only while the radio is in CW
 let chosenTab = "scope";
@@ -756,16 +791,17 @@ function showTab(id) {
 // panel keeps its place in the tree, and the others in its group share its room.
 const across = (...of) => ({down: false, of}), down = (...of) => ({down: true, of});
 const LAYOUTS = [       // [name, the condition as in the style sheet, the usual tree]: the first that holds
-  ["ultra", "(min-width: 1800px) and (min-height: 600px) and (min-aspect-ratio: 23/10)", down(
+  ["ultra", "(min-width: 1800px) and (min-height: 600px) and (min-aspect-ratio: 23/10)", across([11.4, down(
     [2.2, across([3.2, down([1, "main"], [1, "meter"])], [5.2, "scope"], [3, down([1, "copy"], [1, "keyer"])])],
-    [.8, across([5.8, "knobs"], [2.6, "lamps"], [3, "presets"])])],
+    [.8, across([5.8, "knobs"], [2.6, "lamps"], [3, "presets"])])], [2.8, "ref"])],
   ["wide", "(min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1)", across(
     [6.5, down([6.1, "main"], [5.3, across([1, "scope"], [1, "meter"])], [4.6, across([1, "knobs"], [1, "lamps"])])],
-    [14.2, down([6.1, "copy"], [5.3, "keyer"], [4.6, "presets"])])],
+    [14.2, across([8.6, down([6.1, "copy"], [5.3, "keyer"], [4.6, "presets"])], [5.6, "ref"])])],
   ["tall", "(min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1)", down(
-    [1.1, across([7, "main"], [5, "meter"])], [1.2, "scope"], [1.1, "copy"], [1, across([7, "knobs"], [5, "lamps"])], [1.4, across([7, "presets"], [5, "keyer"])])],
+    [1.1, across([7, "main"], [5, "meter"])], [1.2, "scope"], [1.4, across([7, "copy"], [5, "ref"])], [1, across([7, "knobs"], [5, "lamps"])], [1.4, across([7, "presets"], [5, "keyer"])])],
 ].map(([name, when, plan]) => ({name, when: matchMedia(when), plan}));
-const PANELS = {main: "Display", meter: "Meter", scope: "Spectrum scope", copy: "CW decoder", keyer: "Keyer memories", knobs: "Levels", lamps: "Functions", presets: "Presets"};
+const PANELS = {main: "Display", meter: "Meter", scope: "Spectrum scope", copy: "CW decoder", keyer: "Keyer memories", knobs: "Levels", lamps: "Functions", presets: "Presets",
+  ref: "Reference", ref2: "Reference 2", ref3: "Reference 3", ref4: "Reference 4"};      // (the last three are in a tree only once opened)
 const LEAST = {w: 15, h: 9};             // rem: a divider makes no panel smaller than this
 let closed = [], arranged = {};          // arranged: {name of arrangement: its tree, if it is not the usual one}
 const panelOf = id => document.querySelector(".rack > .panel." + id);
@@ -773,10 +809,11 @@ const layoutNow = () => LAYOUTS.find(l => l.when.matches);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), copyOf = tree => JSON.parse(JSON.stringify(tree));
 const treeOf = l => arranged[l.name] || l.plan;
 const leaves = part => typeof part === "string" ? [part] : part.of.flatMap(([, p]) => leaves(p));
-function usable(tree) {                  // a stored tree: every panel once, and nothing else in it
+function usable(tree) {                  // a stored tree: every panel once (a copy of the reference: at most once), and nothing else in it
   const sound = p => typeof p === "string" || !!p && typeof p.down === "boolean" && Array.isArray(p.of) && p.of.length > 1
     && p.of.every(o => Array.isArray(o) && Number.isFinite(o[0]) && o[0] > 0 && sound(o[1]));
-  return !!tree && sound(tree) && same(leaves(tree).sort(), Object.keys(PANELS).sort());
+  if (!tree || !sound(tree)) return false;
+  const has = leaves(tree); return new Set(has).size === has.length && has.every(id => id in PANELS) && Object.keys(PANELS).every(id => EXTRAS.includes(id) || has.includes(id));
 }
 function readArranged() {                // (what is stored may be from another version of this page)
   const stored = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
@@ -790,6 +827,10 @@ function readArranged() {                // (what is stored may be from another 
       tree = (function part(p, path) {
         return typeof p === "string" ? slots[p] || p : {down: p.down, of: p.of.map(([share, q], i) => [(Object(shares)[path] || [])[i] || share, part(q, path + i)])};
       })(l.plan, "/");
+    }
+    if (tree && !usable(tree)) {         // from before there was a reference panel: it goes at the side, or below on an upright screen
+      const more = {down: l.name === "tall", of: [[.75, tree], [.25, "ref"]]};
+      if (usable(more)) tree = tidy(more);
     }
     if (usable(tree) && !same(tree, l.plan)) arranged[l.name] = tree;
   }
@@ -838,8 +879,9 @@ function layOut() {
   // lengths are [fraction of the whole, number of gaps], so that they follow the window
   const css = ([f, g]) => `calc(${(f * 100).toFixed(4)}% + ${g.toFixed(4)} * var(--gap))`, plus = (a, b) => [a[0] + b[0], a[1] + b[1]];
   const put = (el, x, y, w, h) => Object.assign(el.style, {left: css(x), top: css(y), width: css(w), height: css(h)});
+  const open = l ? leaves(treeOf(l)).filter(id => !closed.includes(id)) : [];
   for (const id in PANELS) {
-    panelOf(id).classList.toggle("closed", closed.includes(id));
+    panelOf(id).classList.toggle("closed", !!l && !open.includes(id));
     if (!l) Object.assign(panelOf(id).style, {left: "", top: "", width: "", height: ""});
   }
   if (tree) { const {w, h} = room(); if (w > 0 && h > 0) fit(tree, w, h); }
@@ -925,7 +967,7 @@ function dropAt(id, x, y) {              // what dropping this panel here would 
     return Object.entries(far).sort((a, b) => a[1] - b[1])[0];
   };
   const fits = t => ["w", "h"].every(side => least(shownIn(t), side) <= Math.max(all[side], least(shownTree, side)) + .5);      // or is no worse than now
-  const others = Object.keys(PANELS).filter(o => o !== id && !closed.includes(o)); if (!others.length) return null;
+  const others = leaves(tree).filter(o => o !== id && !closed.includes(o)); if (!others.length) return null;
   const [rim, off] = nearest(all);
   if (off < gapPx() / 2 && y > all.y - gapPx()) { const t = split(tree, id, null, rim); if (fits(t)) return {tree: t, box: box(all, rim, .3)}; }
   for (const o of others) {
@@ -964,7 +1006,11 @@ function grip(id, name) {                // drags the panel to another place
 for (const [id, name] of Object.entries(PANELS)) {
   const b = document.createElement("button");
   b.className = "close full"; b.textContent = "×"; b.title = "close this panel (RESET, at the top, brings it back)"; b.setAttribute("aria-label", "close " + name);
-  b.onclick = () => { closed = [...closed, id]; layOut(); keepArranged(); fitOnair(); };
+  b.onclick = () => {
+    const l = layoutNow(); if (EXTRAS.includes(id)) { b.title = ""; return l && arrange(l, without(treeAsShown(l), id)); }
+    closed = [...closed, id]; layOut(); keepArranged(); fitOnair();
+  };
+  if (EXTRAS.includes(id)) b.title = "close this panel (+ on another reference panel opens it again)";
   panelOf(id).append(grip(id, name), b);
 }
 let resetArmed = null;
@@ -1002,6 +1048,7 @@ const turnPages = () => PAGERS.forEach(update => update());
 pager(".presets", () => $("job").open ? $("jobout") : $("presets"));
 pager(".keyer", () => $("keyerbody"));
 pager(".copy", () => $("copy"));
+for (const id of REFS) pager("." + id, () => panelOf(id).querySelector(".refbody"));
 pager("#channels", () => $("chlist"));
 $("job").addEventListener("toggle", turnPages);
 addEventListener("resize", turnPages);
@@ -1098,6 +1145,93 @@ $("copy").onclick = e => {               // a call sign starts an answer to that
   setText(`${who.textContent} DE ${mine()} `); boxes[0].input.focus();
 };
 
+// ---- the reference: pages of reference.json, in a tree ----
+// Its cells are text; "7.030@CW" is a frequency that can be tapped to tune there, in that mode (USB-D: data on).
+let refDoc = null, refBand = null, refAt = {};       // refAt: {panel: titles of the pages down to the one it shows}
+try { refAt = Object(JSON.parse(localStorage.getItem("rig-ref"))); } catch (e) { /* the contents, then */ }
+function refPath(id) {                   // the pages down to the one shown; one that is gone ends it
+  const path = [refDoc];
+  for (const title of Array.isArray(refAt[id]) ? refAt[id] : []) { const next = (path[path.length - 1].pages || []).find(p => p.title === title); if (!next) break; path.push(next); }
+  return path;
+}
+const myCall = () => CALL.test(mine()) ? mine() : null;
+const morse = code => `<span class="morse">${code.replace(/\./g, "•").replace(/-/g, "—")}</span>`;
+function refCell(text, code) {
+  const at = /^([\d.]+)@([A-Z-]+)$/.exec(text);
+  if (at) return `<td class="hz"><button class="go" data-mhz="${at[1]}" data-mode="${at[2]}" title="tune to ${at[1]} MHz, ${at[2]}">${at[1]}</button></td>`;
+  return /^[\d.–]+$/.test(text) ? `<td class="hz">${esc(text)}</td>` : `<td>${code ? morse(text) : esc(text)}</td>`;
+}
+function refBlock(b) {
+  const table = (rows, cls = "") => `<table class="${cls}">${b.columns ? `<tr>${b.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr>` : ""}${rows.join("")}</table>`;
+  let html = (b.title ? `<h3>${esc(b.title)}</h3>` : "") + (b.note ? `<p>${esc(b.note)}</p>` : "");
+  if (b.rows) html += table(b.rows.map((r, n) => `<tr>${r.map((c, i) => refCell(!i && r.length > 2 && n && c === b.rows[n - 1][0] ? "" : c, b.kind === "morse" && i === 1)).join("")}</tr>`),
+    b.rows[0].length > 3 ? "even" : b.rows.some(r => r[0].length > 16) ? "say" : "");
+  if (b.grid) {
+    const wide = Math.max(...b.grid.map(([, t]) => t.length)) * (b.kind === "morse" ? 1.25 : 1) + 3;
+    html += `<div class="refgrid" style="grid-template-columns: repeat(auto-fill, minmax(${wide}ch, 1fr))">${b.grid.map(([k, t]) => `<span><b>${esc(k)}</b>${b.kind === "morse" ? morse(t) : esc(t)}</span>`).join("")}</div>`;
+  }
+  if (b.phrases) html += table(b.phrases.map(([t, what]) => {
+    const text = t.replace(/\{my\}/g, myCall() || "MYCALL");
+    return `<tr><td><button class="go" data-cw="${esc(text)}" title="add it to the CW box: nothing is sent"${canSend && (myCall() || text === t) ? "" : " disabled"}>${esc(text)}</button></td><td>${esc(what)}</td></tr>`;
+  }), "say");
+  return html;
+}
+function drawRef(id, top) {
+  if (!refDoc) return;
+  const path = refPath(id), page = path[path.length - 1], up = path[path.length - 2], panel = panelOf(id), body = panel.querySelector(".refbody"), b = panel.querySelector(".refup");
+  b.hidden = !up; b.textContent = "↑ " + (path.length > 2 ? up.title.toUpperCase() : "ALL"); b.title = up ? "back to " + up.title : "";
+  panel.querySelector(".label").textContent = page.title;
+  const html = (page.note ? `<p>${esc(page.note)}</p>` : "") + (page.blocks || []).map(refBlock).join("")
+    + (page.pages || []).map((p, i) => `<button class="reflink${p.title === refBand ? " now" : ""}" data-page="${i}"><b>${esc(p.title)}</b>${p.about ? `<small>${esc(p.about)}</small>` : ""}</button>`).join("");
+  if (body.dataset.drawn !== html) { body.dataset.drawn = html; body.innerHTML = html; }      // redrawing would drop what is selected there
+  if (top) body.scrollTop = 0;
+  turnPages();
+}
+const drawRefs = () => REFS.forEach(id => drawRef(id));
+function openRef(id, path) {
+  refAt[id] = path.slice(1).map(p => p.title); drawRef(id, true);
+  try { localStorage.setItem("rig-ref", JSON.stringify(refAt)); } catch (e) { /* not remembered, then */ }
+}
+async function tuneRef(mhz, how) {       // the mode first: changing it can move the frequency
+  if (last.freq_hz == null) return;
+  if (last.funcs && last.funcs["dial-lock"]) return tuneTo(0);      // (says why not)
+  const mode = how.replace("-D", ""), data = +how.endsWith("-D"), ask = async (name, value) => {
+    const r = await post("/api/set", {kind: "radio", name, value}); if (!r.ok) throw Error((await r.json()).error);
+  };
+  try {
+    if (last.data && !data) await ask("data", 0);
+    if (last.mode !== mode) await ask("mode", mode);
+    if (data && !last.data) await ask("data", 1);
+    tuneTo(Math.round(mhz * 1e6)); toast(`${mhz} MHz, ${how}`);
+  } catch (e) { toast("Not changed: " + (e instanceof TypeError ? "no server" : e.message)); }
+}
+function moreRef(id) {                   // a copy of the panel, showing the same page: beside it, or below if it is not wide
+  const l = layoutNow(); if (!l) return;
+  const tree = treeAsShown(l), free = EXTRAS.find(e => !leaves(tree).includes(e)), r = panelOf(id).getBoundingClientRect(), all = room();
+  if (!free) return toast("That is as many reference panels as there are.");
+  const sides = r.width > 2 * LEAST.w * rem() + gapPx() ? ["right", "bottom"] : ["bottom", "right"];
+  const next = sides.map(side => split(tree, free, id, side)).find(t => ["w", "h"].every(side => least(shownIn(t), side) <= all[side] + .5));
+  if (!next) return toast("No room for another panel in this window.");
+  openRef(free, refPath(id)); arrange(l, next);
+}
+for (const id of REFS) {
+  const panel = panelOf(id);
+  panel.querySelector(".refup").onclick = () => openRef(id, refPath(id).slice(0, -1));
+  panel.querySelector(".refmore").onclick = () => { if (refDoc) moreRef(id); };
+  panel.querySelector(".refbody").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const {page, mhz, mode, cw} = b.dataset, path = refPath(id);
+    if (page) openRef(id, [...path, path[path.length - 1].pages[page]]);
+    else if (mhz) tuneRef(mhz, mode);
+    else if (cw && !sending) {
+      const text = [cwText(), cw].filter(Boolean).join(" ");
+      if (text.length > 300) return toast("The CW box is full.");
+      setText(text); toast("In the CW box: " + text);
+    }
+  };
+}
+const loadRef = () => fetch("/api/reference").then(r => r.json()).then(doc => { refDoc = doc; drawRefs(); }).catch(() => {});
+
 // ---- presets ----
 let armed = null, armTimer = null, jobRunning = false;
 function drawPresets(list) {
@@ -1175,6 +1309,7 @@ function render(s) {
   refusals = s.refused ? s.refused.n : 0;
   last = s; drawTabs();
   const hz = shown("radio:freq", s.freq_hz); showFreq(hz); $("band").textContent = band(hz);
+  if (band(hz) !== refBand) { refBand = band(hz); drawRefs(); }
   $("mode").textContent = s.mode; $("fil").textContent = "FIL" + s.filter;
   $("f-data").classList.toggle("off", !s.data); $("f-split").classList.toggle("off", !s.split);
   $("f-sql").classList.toggle("off", !s.sql_open); $("f-ovf").classList.toggle("off", !s.ovf); $("f-ovf").classList.toggle("warn", !!s.ovf);
@@ -1218,7 +1353,8 @@ function drawFacts() {
   turnPages();
 }
 function loadInfo() {
-  fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; fitOnair(); facts.tx = info.tx_limits; unlock(info.transmit); drawPresets(info.presets); drawFacts(); }).catch(() => {});
+  fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; fitOnair(); facts.tx = info.tx_limits; unlock(info.transmit); drawPresets(info.presets); drawFacts(); drawRefs(); }).catch(() => {});
+  loadRef();
 }
 setInterval(() => { $("utc").textContent = new Date().toISOString().slice(11, 19); fitOnair(); }, 250);
 loadInfo(); showFreq(null);
