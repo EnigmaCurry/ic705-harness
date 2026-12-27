@@ -264,7 +264,8 @@ to resize it; ROTATE turns it on its side, DIM leaves only the frame on black
 remembers the size and DIM.
 
 **CW DECODER** shows what [the decoder](#the-cw-decoder) copied, the newest
-first: RX for a station heard, TX for our own sending, TONE for sidetone that
+at the bottom (scroll up to read back, and it stays there while more comes in):
+RX for a station heard, TX for our own sending, TONE for sidetone that
 was not transmitted. CQ ONLY leaves only the messages with a CQ in them.
 ENGLISH, there if a model is set up for [the assistant](#the-assistant), adds
 a line under each received message that says it in plain English: the newest ten, and what

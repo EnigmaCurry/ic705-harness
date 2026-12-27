@@ -248,7 +248,7 @@
   .framed.dim { background: #000; } .dim .corner { display: none; } .dim #phone { box-shadow: 0 0 0 1px #14181c; }
   .dim .devbar { opacity: .3; } .dim .devbar:hover, .dim .devbar:focus-within:has(:focus-visible) { opacity: .7; }
 
-  /* the copy log: newest first */
+  /* the copy log: newest last */
   .heard { display: grid; grid-template-columns: auto auto 1fr; gap: 0 .6rem; align-items: baseline; padding: .28rem 0; border-bottom: 1px solid #1c2227; line-height: 1.35; }
   .heard time { font-size: .8rem; color: var(--dim); white-space: nowrap; }
   .heard i { font-style: normal; font-size: .75rem; font-weight: 700; color: var(--cyan); }
@@ -1161,9 +1161,13 @@ function copyHtml(text, wrong) {
     return t === "CQ" ? `<span class="cq">${inner}</span>` : CALL.test(t) && t !== mine() ? `<span class="station">${inner}</span>` : inner;
   }).join("");
 }
+let copyFollows = true;                  // the log is scrolled to its end, where the newest is
+const copyToEnd = () => { $("copy").scrollTop = $("copy").scrollHeight; };
+$("copy").addEventListener("scroll", () => { const box = $("copy"); if (box.clientHeight) copyFollows = box.scrollHeight - box.clientHeight - box.scrollTop < 8; });
+new ResizeObserver(() => { if (copyFollows) copyToEnd(); }).observe($("copy"));      // (also when its tab is opened)
 function drawCopy() {
   const only = $("cqonly").classList.contains("on");
-  const list = copied.filter(m => !only || /\bCQ\b/.test(m.sent || m.text)).reverse();
+  const list = copied.filter(m => !only || /\bCQ\b/.test(m.sent || m.text));
   const html = list.map(m => {
     const live = !m.done && Date.now() / 1000 - m.t < 120;      // (one never finished: the decoder was stopped)
     // of our own sending, what was really sent, with what the decoder missed marked, and its version below
@@ -1172,21 +1176,21 @@ function drawCopy() {
     return `<div class="heard ${esc(m.kind)}${live ? " live" : ""}" data-id="${esc(m.id)}"><time title="${esc(at.toLocaleString())}">${today ? "" : `${at.getMonth() + 1}/${at.getDate()} `}${time} ${esc(m.freq || "")}</time><i>${{rx: "RX", tx: "TX", sidetone: "TONE"}[m.kind] || ""}</i><span class="text">${words}</span></div>`;
   }).join("") || `<p class="none">${only && copied.length ? "No CQ in the copy yet." : "Nothing copied yet."}</p>`;
   if (html !== copyDrawn) {              // redrawing would drop what is selected there
-    // Scrolled down, the message being read stays where it is while new ones arrive above it.
+    // At the end it follows what is new. Scrolled up, the message being read stays where it is.
     const box = $("copy"), top = box.getBoundingClientRect().top, away = el => el.getBoundingClientRect().top - top;
-    const read = box.scrollTop > 0 && [...box.children].find(el => el.getBoundingClientRect().bottom > top), id = read && read.dataset.id, was = read && away(read);
+    const read = !copyFollows && [...box.children].find(el => el.getBoundingClientRect().bottom > top), id = read && read.dataset.id, was = read && away(read);
     copyDrawn = html; box.innerHTML = html;
     const same = id && box.querySelector(`[data-id="${id}"]`);
-    if (same) box.scrollTop += away(same) - was;
+    if (copyFollows) copyToEnd(); else if (same) box.scrollTop += away(same) - was;
   }
-  askEnglish(list);
+  askEnglish([...list].reverse());
 }
 function loadCopy(n) {
   if (n === undefined || n === copyN) return;
   copyN = n;
   fetch("/api/copy").then(r => r.json()).then(list => { copied = list; drawCopy(); }).catch(() => { copyN = null; });
 }
-$("cqonly").onclick = () => { const on = $("cqonly").classList.toggle("on"); $("cqonly").setAttribute("aria-pressed", on); $("copy").scrollTop = 0; drawCopy(); };
+$("cqonly").onclick = () => { const on = $("cqonly").classList.toggle("on"); $("cqonly").setAttribute("aria-pressed", on); copyFollows = true; drawCopy(); copyToEnd(); };
 $("copy").onclick = e => {               // a call sign starts an answer to that station, in the box: nothing is sent
   const who = e.target.closest(".rx .station"); if (!who || !canSend || sending) return;
   setText(`${who.textContent} DE ${mine()} `); boxes[0].input.focus();
