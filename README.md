@@ -175,6 +175,12 @@ and KEYER tabs are there only while the radio is in CW. Text too
 long for its panel (the CW copy, presets, keyer memories) gets ‹ › page
 buttons.
 
+MOBILE in the top strip (where every panel shows, and not on a phone or tablet)
+puts the page in a frame the size of a phone, to see and use the small layout
+on a big screen. Drag a corner
+to resize it; ROTATE turns it on its side and FULL SIZE goes back. The browser
+remembers the size.
+
 **CW DECODER** shows what [the decoder](#the-cw-decoder) copied, the newest
 first: RX for a station heard, TX for our own sending, TONE for sidetone that
 was not transmitted. CQ ONLY leaves only the messages with a CQ in them. CQ

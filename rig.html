@@ -207,6 +207,25 @@
     font-size: .9rem; color: #170700; background: var(--amber); border-radius: .4rem; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 5; }
   #toast.show { opacity: 1; }
 
+  /* mobile size: this page again, in a frame whose corners can be dragged (its layout follows the frame) */
+  #device { display: none; position: absolute; inset: 0; flex-direction: column; }
+  .framed .rack { display: none; } .framed #device { display: flex; }
+  .nested #tomobile { display: none !important; }
+  @media (pointer: coarse) { #tomobile { display: none !important; } }      /* a real phone or tablet */
+  .devbar { flex: none; display: flex; align-items: center; justify-content: center; gap: .8rem; padding: .5rem; }
+  #devsize { min-width: 7.5rem; text-align: center; color: var(--amber); }
+  #stage { flex: 1 1 0; min-height: 0; position: relative; }
+  #phone { position: absolute; box-shadow: 0 0 0 1px #46525c, 0 1rem 4rem #000; }
+  #phone iframe { display: block; width: 100%; height: 100%; border: 0; }
+  #phone.sizing iframe { pointer-events: none; }
+  .corner { position: absolute; width: 24px; height: 24px; padding: 0; background: none; border: 0 solid var(--dim); touch-action: none; }
+  .corner:hover, .corner:focus-visible, .sizing .corner { border-color: var(--amber); outline: none; }
+  .corner[data-x="-1"] { left: -12px; border-left-width: 4px; } .corner[data-x="1"] { right: -12px; border-right-width: 4px; }
+  .corner[data-y="-1"] { top: -12px; border-top-width: 4px; } .corner[data-y="1"] { bottom: -12px; border-bottom-width: 4px; }
+  .corner { cursor: nwse-resize; } .corner[data-x="1"][data-y="-1"], .corner[data-x="-1"][data-y="1"] { cursor: nesw-resize; }
+  /* the corners lie under the frame, so that they cover nothing in it */
+  #phone iframe { position: relative; z-index: 1; }
+
   /* the copy log: newest first */
   .heard { display: grid; grid-template-columns: auto auto 1fr; gap: 0 .6rem; align-items: baseline; padding: .28rem 0; border-bottom: 1px solid #1c2227; line-height: 1.35; }
   .heard time { font-size: .8rem; color: var(--dim); white-space: nowrap; }
@@ -305,6 +324,7 @@
     <div class="stat full"><span class="label">Supply</span><b id="supply">—</b></div>
     <div class="stat"><span class="label">UTC</span><b id="utc">—</b></div>
     <div class="stat full"><span class="label">Radio clock</span><b id="rclock">—</b></div>
+    <button class="switch full" id="tomobile" title="show the page at the size of a phone; drag the corners to resize it">MOBILE</button>
     <button class="onair" id="onair">STANDBY</button>
   </section>
 
@@ -379,6 +399,14 @@
   </section>
 
   <nav class="tabs compact" role="tablist" id="tabs"></nav>
+</div>
+
+<div id="device">
+  <div class="devbar"><span class="label">Mobile size</span><b id="devsize"></b><button class="switch" id="devturn">ROTATE</button><button class="switch" id="devclose">FULL SIZE</button></div>
+  <div id="stage"><div id="phone">
+    <button class="corner" data-x="-1" data-y="-1" aria-label="resize from the top left"></button><button class="corner" data-x="1" data-y="-1" aria-label="resize from the top right"></button>
+    <button class="corner" data-x="-1" data-y="1" aria-label="resize from the bottom left"></button><button class="corner" data-x="1" data-y="1" aria-label="resize from the bottom right"></button>
+  </div></div>
 </div>
 
 <dialog id="modes">
@@ -905,21 +933,71 @@ function loadInfo() {
 setInterval(() => { $("utc").textContent = new Date().toISOString().slice(11, 19); }, 250);
 loadInfo(); showFreq(null);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});     // (only over https, or on this machine)
-if (location.search.includes("once")) {          // one reading, no live stream: for screenshots
-  fetch("/api/state").then(r => r.json()).then(render);
-} else {
-  let lost = false;
-  (function listen() {
-    const events = new EventSource("/api/events");
-    events.onmessage = e => render(JSON.parse(e.data));
-    events.onopen = () => { if (lost) { lost = false; loadInfo(); } };       // back: what was missed, too
-    events.onerror = () => {
-      lost = true;
-      $("link").textContent = "NO SERVER"; $("linkled").className = "led on red"; document.body.classList.add("offline");
-      if (events.readyState === EventSource.CLOSED) setTimeout(listen, 5000);     // the browser gave up: we do not
-    };
-  })();
+let events = null, lost = false, retry = null;
+function listen() {
+  events = new EventSource("/api/events");
+  events.onmessage = e => render(JSON.parse(e.data));
+  events.onopen = () => { if (lost) { lost = false; loadInfo(); } };       // back: what was missed, too
+  events.onerror = () => {
+    lost = true;
+    $("link").textContent = "NO SERVER"; $("linkled").className = "led on red"; document.body.classList.add("offline");
+    if (events.readyState === EventSource.CLOSED) retry = setTimeout(listen, 5000);     // the browser gave up: we do not
+  };
 }
+function start() {
+  if (location.search.includes("once")) fetch("/api/state").then(r => r.json()).then(render);     // one reading, no live stream: for screenshots
+  else listen();
+}
+
+// ---- mobile size: the page in a frame of its own, while this one rests ----
+const nested = self !== top, device = {on: false, w: 390, h: 844};
+document.body.classList.toggle("nested", nested);
+try { Object.assign(device, JSON.parse(localStorage.getItem("rig-device"))); } catch (e) { /* the usual size, then */ }
+const keepDevice = () => { try { localStorage.setItem("rig-device", JSON.stringify(device)); } catch (e) { /* not remembered, then */ } };
+const within = (n, lo, hi) => Math.round(Math.max(lo, Math.min(n, Math.max(lo, hi))));
+function deviceSize(w, h) {              // what fits in the window
+  return [within(w, 280, $("stage").clientWidth - 32), within(h, 320, $("stage").clientHeight - 32)];
+}
+function placeDevice() {
+  if (!document.body.classList.contains("framed")) return;
+  const [w, h] = deviceSize(device.w, device.h), s = $("phone").style;
+  s.width = w + "px"; s.height = h + "px";
+  s.left = Math.floor(($("stage").clientWidth - w) / 2) + "px"; s.top = Math.floor(($("stage").clientHeight - h) / 2) + "px";
+  $("devsize").textContent = `${w} × ${h}`;
+}
+function showDevice(on) {
+  device.on = on; keepDevice(); disarm();
+  document.body.classList.toggle("framed", on);
+  const old = $("phone").querySelector("iframe"); if (old) old.remove();
+  if (on) {
+    clearTimeout(retry); if (events) events.close();
+    lost = true;                         // on return, ask again for what changed meanwhile
+    const f = document.createElement("iframe"); f.title = "the rig page at mobile size"; f.src = "/" + location.search;
+    $("phone").append(f); placeDevice();
+  } else { start(); turnPages(); }
+}
+$("tomobile").onclick = () => showDevice(true);
+$("devclose").onclick = () => showDevice(false);
+$("devturn").onclick = () => { [device.w, device.h] = [device.h, device.w]; keepDevice(); placeDevice(); };
+addEventListener("resize", placeDevice);
+document.querySelectorAll(".corner").forEach(c => {
+  const dx = +c.dataset.x, dy = +c.dataset.y; let from = null;
+  const size = (w, h) => { [device.w, device.h] = deviceSize(w, h); placeDevice(); };
+  c.onpointerdown = e => {
+    if (e.button) return;
+    c.setPointerCapture(e.pointerId); $("phone").classList.add("sizing");
+    from = {x: e.clientX, y: e.clientY, w: $("phone").clientWidth, h: $("phone").clientHeight};
+  };
+  c.onpointermove = e => {               // it stays centred, so it grows by twice the way the corner went
+    if (from) size(from.w + 2 * dx * (e.clientX - from.x), from.h + 2 * dy * (e.clientY - from.y));
+  };
+  c.onlostpointercapture = () => { if (!from) return; from = null; $("phone").classList.remove("sizing"); keepDevice(); };
+  c.onkeydown = e => {
+    const by = {ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10]}[e.key]; if (!by) return;
+    e.preventDefault(); size($("phone").clientWidth + dx * by[0], $("phone").clientHeight + dy * by[1]); keepDevice();
+  };
+});
+if (device.on && !nested && !matchMedia("(pointer: coarse)").matches) showDevice(true); else start();
 </script>
 </body>
 </html>
