@@ -7,9 +7,10 @@ look for signals, and transmit behind safeguards.
 Python 3.11+ standard library only. The harness speaks Icom's CI-V protocol
 straight to the radio's serial port (no Hamlib). Audio needs PipeWire.
 
-> Status: control, presets, audio, sweep and scope have been run against the
-> real IC-705. **Nothing has been transmitted yet**: `cw` and `ptt` are tested
-> only against a pretend radio. See "Confirmed on hardware" at the end.
+> Status: control, presets, audio, sweep, scope and sending CW have been used
+> with a real IC-705. Not yet tried with one: `ptt` in a mode that sends a
+> carrier, and the SWR stop and the watchdog, which are tested only against a
+> pretend radio. See [Confirmed on hardware](#confirmed-on-hardware).
 
 ## Quick start
 
@@ -761,8 +762,11 @@ Measured on this IC-705 on 2026-12-26:
   scope switched on and off again (the radio sends no scope data while its
   own scope screen is closed), and a preset loaded from the page.
 - CW sidetone in the USB audio: absent by default; present (about -29 dBFS)
-  with menu 0112 "AF Beep/Speech... Output" ON. Tested with `cw --sidetone`,
-  not yet while really transmitting.
+  with menu 0112 "AF Beep/Speech... Output" ON, with `cw --sidetone` and
+  while really transmitting.
+- `cw --tx` on 2 m: used on the air on 2026-12-26 and 27. The decoder copied
+  the radio's own sending of a whole CQ, 30 characters, without an error. The
+  power sent was not measured.
 - code-smore copying the radio live through PipeWire (`--device pipewire`):
   sidetone "TEST DE AI7XP TEST" came out as `TESTDEAI7XPTEST`; a recorded
   contact decoded from the WAV file with `--tone` set to the pitch the
@@ -792,10 +796,10 @@ Measured on this IC-705 on 2026-12-26:
 
 Not yet confirmed:
 
-- Transmitting with RF: `cw --tx`, `ptt --tx` in a mode that sends a
-  carrier, the power cap as seen on the radio's own meter, the SWR stop, and
-  the watchdog against the real radio. Rehearsals (`--dry-run`) of both ran on the radio: it accepted the
-  power cap, the unkey commands and the restore, and stayed in receive.
+- `ptt --tx` in a mode that sends a carrier, the power cap as seen on the
+  radio's own meter, the SWR stop, and the watchdog against the real radio. A
+  rehearsal (`--dry-run`) of `ptt` ran on the radio: it accepted the power
+  cap, the unkey commands and the restore, and stayed in receive.
 - Restoring a menu item (1A 05). Writing an item's own value back was
   accepted; no item has yet been changed and restored. Look over the first
   `restore --dry-run` that lists menu items before letting it write.
