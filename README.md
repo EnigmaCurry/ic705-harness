@@ -487,6 +487,10 @@ journalctl --user -u ic705 -f     # what it hears, copies and says
 podman exec -it ic705 ./ic705.py status      # a harness command inside it
 ```
 
+With `-it`, Ctrl-C stops a command run that way. Without it, stopping
+`podman exec` leaves the command running inside, a transmission too: give
+`--seconds`, or `timeout -s INT 60` before `./ic705.py`.
+
 Or without a container, from the checkout (not both):
 
 ```
