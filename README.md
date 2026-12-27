@@ -158,6 +158,13 @@ USB keying settings. It talks to the radio about five times a second and lets
 go of it in between, so `./ic705.py` commands work while the page is open
 (the link lamp shows BUSY while one runs).
 
+The page is one pane that fills the window and never scrolls; type, gauges and
+the scope grow and shrink with it. Ordinary, ultrawide and upright monitors
+show every panel. On a phone or in a small window the frequency and S-meter
+stay in view, and tabs choose which other panel to show with them. Text too
+long for its panel (presets, the restore log, keyer memories) gets ‹ › page
+buttons.
+
 The page can do two things besides watch:
 
 - **SCOPE** switches the radio's spectrum scope on and draws it with a

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>IC-705 rig</title>
 <style>
   :root {
@@ -11,135 +11,220 @@
     --mono: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--mono); }
-  body { min-height: 100vh; padding: 18px;
-    background: radial-gradient(1200px 600px at 50% -10%, #17202a 0%, var(--bg) 60%); }
+
+  /* ---- layout ----
+     One pane that always fills the window and never scrolls. Everything is sized in rem, and the
+     rem follows the window. Four arrangements:
+       compact  phones and small windows: the display stays, tabs choose the panel beside or below it
+       tall     tablets and monitors on end: every panel, stacked
+       wide     ordinary screens: every panel
+       ultra    ultrawide monitors: every panel, around a large scope
+     Text that can outgrow its panel (presets, the restore log, keyer memories) gets page buttons. */
+  html { font-size: clamp(12px, min(3.6vw, 1.9vh), 20px); }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--mono); overflow: hidden; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; touch-action: manipulation;
+    background: radial-gradient(90vw 70vh at 50% -10%, #17202a 0%, var(--bg) 60%); }
+  .rack { --gap: .5rem; position: absolute; inset: 0; display: grid; gap: var(--gap);
+    padding: max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
+             max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+    grid-template: "top" auto "main" auto "deck" minmax(0, 1fr) "tabs" auto / minmax(0, 1fr); }
+  .top { grid-area: top; } .main { grid-area: main; } .tabs { grid-area: tabs; }
+  .deck { grid-area: deck; }
+  body:not([data-tab=scope]) .scope, body:not([data-tab=meter]) .meter, body:not([data-tab=knobs]) .knobs,
+  body:not([data-tab=lamps]) .lamps, body:not([data-tab=presets]) .presets, body:not([data-tab=keyer]) .keyer { display: none; }
+  .full { display: none !important; }            /* shown only where there is room for every panel */
+
+  @media (orientation: landscape) {              /* compact, on its side */
+    html { font-size: clamp(12px, min(1.8vw, 3.3vh), 20px); }
+    .rack { grid-template: "top top" auto "main deck" minmax(0, 1fr) "tabs deck" auto / minmax(0, 5fr) minmax(0, 6fr); }
+    .tabs { grid-template-columns: repeat(3, 1fr) !important; }
+  }
+
+  /* the arrangements that show every panel (these three conditions are repeated below, one at a time) */
+  @media (min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1),
+         (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1) {
+    .rack { --gap: .8rem; }
+    body .rack .deck { display: flex; }        /* whatever tab was chosen */
+    .badge.off { display: revert !important; }
+    .scope { grid-area: scope; } .meter { grid-area: meter; } .knobs { grid-area: knobs; }
+    .lamps { grid-area: lamps; } .presets { grid-area: presets; } .keyer { grid-area: keyer; }
+    .full { display: revert !important; }
+    .stat.full { display: flex !important; }
+    .compact { display: none !important; }
+    .rack .panel { padding: .9rem 1.1rem; }
+    .panel::before, .panel::after { display: block !important; }
+  }
+  @media (min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1) {        /* tall */
+    html { font-size: clamp(12px, min(1.75vw, 1.35vh), 30px); }
+    .rack { grid-template: "top top" auto "main meter" minmax(0, 1.1fr) "scope scope" minmax(0, 1.3fr)
+      "knobs lamps" minmax(0, 1fr) "presets keyer" minmax(0, 1.4fr) / minmax(0, 7fr) minmax(0, 5fr); }
+    .rack .top { gap: .9rem; } .rack .model { letter-spacing: .04em; } .rack .onair { letter-spacing: .08em; }
+  }
+  @media (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1) {       /* wide */
+    html { font-size: clamp(12px, min(1vw, 1.7vh), 34px); }
+    .rack { grid-template: "top top top" auto "main meter presets" minmax(0, 1.25fr) "scope scope keyer" minmax(0, 1.15fr)
+      "knobs lamps keyer" minmax(0, .95fr) / minmax(0, 5fr) minmax(0, 3.2fr) minmax(0, 4fr); }
+  }
+  @media (min-width: 1800px) and (min-height: 600px) and (min-aspect-ratio: 23/10) {     /* ultra */
+    html { font-size: clamp(12px, min(.8vw, 1.7vh), 40px); }
+    .rack { grid-template: "top top top top" auto "main scope scope presets" minmax(0, 1.1fr) "meter scope scope keyer" minmax(0, 1.1fr)
+      "knobs knobs lamps keyer" minmax(0, .8fr) / minmax(0, 3.2fr) minmax(0, 2.6fr) minmax(0, 2.6fr) minmax(0, 3fr); }
+  }
+
   /* a panel, not a page: only text worth copying can be selected */
   body { -webkit-user-select: none; user-select: none; }
   .preset h3, .preset p, #job, .mem span { -webkit-user-select: text; user-select: text; }
-  .rack { max-width: 1280px; margin: 0 auto; display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); }
-  .panel { position: relative; background: linear-gradient(180deg, var(--panel-hi), var(--panel));
-    border: 1px solid var(--edge); border-radius: 10px; padding: 16px 18px;
-    box-shadow: 0 1px 0 #2f3840 inset, 0 12px 30px #0008; }
-  .panel::before, .panel::after { content: ""; position: absolute; top: 7px; width: 7px; height: 7px; border-radius: 50%;
+
+  .panel { position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: .6rem .7rem;
+    background: linear-gradient(180deg, var(--panel-hi), var(--panel));
+    border: 1px solid var(--edge); border-radius: .6rem; box-shadow: 0 1px 0 #2f3840 inset, 0 .5rem 1.5rem #0008; }
+  .panel::before, .panel::after { content: ""; display: none; position: absolute; top: .4rem; width: .45rem; height: .45rem; border-radius: 50%;
     background: radial-gradient(circle at 35% 35%, #7a858f, #23292e 70%); box-shadow: 0 0 0 1px #0b0d0f; }
-  .panel::before { left: 7px; } .panel::after { right: 7px; }
-  .label { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
-  .glass { background: var(--glass); border: 1px solid #000; border-radius: 8px;
+  .panel::before { left: .4rem; } .panel::after { right: .4rem; }
+  .deck { display: flex; flex-direction: column; gap: .5rem; }
+  .fill { flex: 1 1 0; min-height: 0; }
+  .label { font-size: .75rem; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+  .head { display: flex; align-items: center; gap: .8rem; min-height: 1.7rem; flex: none; }
+  .glass { background: var(--glass); border: 1px solid #000; border-radius: .5rem;
     box-shadow: 0 0 0 1px #262d33, 0 0 30px #000 inset; position: relative; overflow: hidden; }
   .glass::after { content: ""; position: absolute; inset: 0; pointer-events: none;
     background: repeating-linear-gradient(0deg, #ffffff06 0 1px, transparent 1px 3px),
                 linear-gradient(160deg, #ffffff10, transparent 35%); }
 
+  /* tabs (compact) and page buttons */
+  .tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: .3rem; }
+  .tab { font: inherit; font-size: .75rem; font-weight: 700; letter-spacing: .02em; min-width: 0; min-height: 44px; padding: 0; cursor: pointer;
+    color: var(--dim); background: #0d1114; border: 1px solid var(--edge); border-radius: .4rem; }
+  .tab[aria-selected=true] { color: var(--amber); border-color: #5a4212; background: #1d1608; }
+  .tab.bad { color: var(--red); border-color: #6a2622; }
+  .pager { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; color: var(--dim); }
+  .pager[hidden] { display: none; }
+  .pager button { font: inherit; font-size: 1rem; line-height: 1; width: 2.6rem; height: 1.7rem; cursor: pointer; color: var(--amber);
+    background: #1d1608; border: 1px solid #5a4212; border-radius: .3rem; }
+  .pager button:disabled { opacity: .3; cursor: default; }
+  .paged { overflow: hidden; }
+
   /* top strip */
-  .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
-  .call { font-size: 26px; font-weight: 700; letter-spacing: .12em; color: #fff; }
-  .model { color: var(--dim); letter-spacing: .3em; font-size: 12px; }
+  .top { display: flex; align-items: center; gap: 1.4rem; }
+  .rack .top { padding-block: .4rem; }
+  .call { font-size: 1.5rem; font-weight: 700; letter-spacing: .1em; color: #fff; white-space: nowrap; }
+  .model { color: var(--dim); letter-spacing: .25em; font-size: .75rem; white-space: nowrap; }
   .spacer { flex: 1; }
-  .stat { display: flex; flex-direction: column; gap: 3px; min-width: 90px; }
-  .stat b { font-size: 15px; font-weight: 600; color: var(--ink); letter-spacing: .06em; }
-  .lamp { display: inline-flex; align-items: center; gap: 8px; }
-  .led { width: 11px; height: 11px; border-radius: 50%; background: #20262b; box-shadow: 0 0 0 1px #000, 0 1px 0 #3a444c inset; }
+  .stat { display: flex; flex-direction: column; gap: .15rem; white-space: nowrap; }
+  .stat b { font-size: 1rem; font-weight: 600; color: var(--ink); letter-spacing: .04em; }
+  .lamp { display: inline-flex; align-items: center; gap: .5rem; }
+  .led { flex: none; width: .75rem; height: .75rem; border-radius: 50%; background: #20262b; box-shadow: 0 0 0 1px #000, 0 1px 0 #3a444c inset; }
   .led.on { background: var(--green); box-shadow: 0 0 0 1px #000, 0 0 10px var(--green), 0 0 22px #37f29a88; }
   .led.on.amber { background: var(--amber); box-shadow: 0 0 0 1px #000, 0 0 10px var(--amber), 0 0 22px #ffb43a88; }
   .led.on.red { background: var(--red); box-shadow: 0 0 0 1px #000, 0 0 12px var(--red), 0 0 26px #ff413699; }
-  .onair { padding: 8px 16px; border-radius: 6px; font-weight: 700; letter-spacing: .25em; font-size: 14px;
+  .onair { padding: .5rem .8rem; border-radius: .4rem; font-weight: 700; letter-spacing: .16em; font-size: .95rem; white-space: nowrap;
     border: 1px solid #3a2020; color: #5a3a3a; background: #170d0d; }
   .onair.tx { color: #fff; background: var(--red); border-color: #ff8a82; box-shadow: 0 0 24px #ff4136aa; animation: pulse 1s infinite; }
   .onair.rx { color: var(--green); border-color: #1d5a3f; background: #071710; }
   @keyframes pulse { 50% { box-shadow: 0 0 44px #ff4136; } }
+  @media (max-width: 699px) and (orientation: portrait) { .top { gap: .6rem; } .top .label { display: none; }
+    .call { font-size: 1.3rem; } .onair { letter-spacing: .08em; padding-inline: .6rem; } }
 
   /* main display */
-  .main { grid-column: span 8; display: flex; }
-  .display { padding: 18px 22px 16px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-  .flags { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 30px; }
-  .badge { padding: 4px 10px; border-radius: 4px; font-size: 13px; font-weight: 700; letter-spacing: .12em;
+  .rack .main { display: flex; }
+  .display { padding: .7rem .9rem; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
+  .flags { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+  .badge { padding: .2rem .5rem; border-radius: .25rem; font-size: .85rem; font-weight: 700; letter-spacing: .08em;
     border: 1px solid #23414d; color: var(--cyan); background: #08202a; }
   .badge.mode { background: var(--cyan); color: #012; border-color: var(--cyan); box-shadow: 0 0 14px #5fd7ff66; }
   .badge.off { color: #33424b; border-color: #18242a; background: transparent; }
+  .badge.off { display: none; }                  /* compact: only what is lit */
   .badge.warn { color: #170700; background: var(--amber); border-color: var(--amber); }
-  .memname { margin-left: auto; color: var(--amber); font-size: 18px; font-weight: 700; letter-spacing: .14em;
+  .memname { margin-left: auto; color: var(--amber); font-size: 1.2rem; font-weight: 700; letter-spacing: .1em; white-space: nowrap;
     text-shadow: 0 0 12px #ffb43a88; }
-  .memname small { color: var(--dim); font-size: 10px; letter-spacing: .2em; margin-right: 8px; text-shadow: none; }
-  #freq { display: block; width: 100%; height: auto; margin: 10px 0; }
+  .memname small { color: var(--dim); font-size: .75rem; letter-spacing: .1em; margin-right: .5rem; text-shadow: none; }
+  #freq { display: block; width: 100%; flex: 1 1 0; min-height: 0; }
+  @media (orientation: portrait) and (max-width: 699px), (orientation: portrait) and (max-height: 899px) {
+    #freq { flex: none; aspect-ratio: 690 / 150; max-height: 24vh; }
+  }
   .seg { fill: #161006; }
   .seg.on { fill: var(--amber); filter: drop-shadow(0 0 5px #ffb43acc); }
   .offline #freq .seg.on { fill: #6b5a3a; filter: none; }
-  .sub { display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; letter-spacing: .16em; }
+  .sub { display: flex; justify-content: space-between; color: var(--dim); font-size: .8rem; letter-spacing: .1em; white-space: nowrap; }
 
   /* meter */
-  .meter { grid-column: span 4; display: flex; flex-direction: column; gap: 10px; }
-  .dial { padding: 6px 8px 0; background: radial-gradient(120% 120% at 50% 100%, #2b2414, #0b0a06 70%); }
+  .dial { background: radial-gradient(120% 120% at 50% 100%, #2b2414, #0b0a06 70%); }
+  #smeter { position: absolute; inset: 0; width: 100%; height: 100%; }
   #needle { transition: transform .18s cubic-bezier(.3,.8,.4,1); transform-origin: 150px 170px; }
-  .bars { display: grid; gap: 7px; }
-  .bar { display: grid; grid-template-columns: 44px 1fr 74px; align-items: center; gap: 8px; font-size: 11px; }
-  .bar .track { height: 9px; border-radius: 2px; background: #0a0d0f; box-shadow: 0 0 0 1px #262d33; overflow: hidden; }
-  .bar .fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--green), var(--amber) 70%, var(--red));
+  .bars { display: grid; gap: .25rem; flex: none; }
+  .bar { display: grid; grid-template-columns: 2.6rem 1fr 4.2rem; align-items: center; gap: .5rem; font-size: .8rem; line-height: 1.15; }
+  .bar .track { height: .6rem; border-radius: 2px; background: #0a0d0f; box-shadow: 0 0 0 1px #262d33; overflow: hidden; }
+  .bar .level { height: 100%; width: 0; background: linear-gradient(90deg, var(--green), var(--amber) 70%, var(--red));
     background-size: 100vw 100%; transition: width .15s linear; }
   .bar .val { text-align: right; color: var(--ink); }
 
   /* scope */
-  .scope { grid-column: 1 / -1; }
-  .scopehead { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
-  .switch { cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;
-    border-radius: 4px; border: 1px solid var(--edge); background: #0d1114; color: var(--dim); font: inherit;
-    font-size: 11px; letter-spacing: .2em; }
+  .switch { cursor: pointer; display: inline-flex; align-items: center; gap: .5rem; padding: .3rem .8rem;
+    border-radius: .3rem; border: 1px solid var(--edge); background: #0d1114; color: var(--dim); font: inherit;
+    font-size: .8rem; letter-spacing: .16em; }
   .switch:hover { border-color: #46525c; color: var(--ink); }
   .switch.on { color: var(--green); border-color: #1d5a3f; }
-  .scopewrap { display: grid; grid-template-rows: 100px 150px 20px; }
-  canvas { width: 100%; display: block; }
-  #spec { height: 100px; } #fall { height: 150px; }
-  .axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); padding: 3px 6px 0; }
-  .scopeoff { position: absolute; inset: 0; display: grid; place-items: center; color: #33424b; font-size: 12px;
-    letter-spacing: .2em; text-align: center; line-height: 2; }
+  #scopenote { overflow: hidden; text-overflow: ellipsis; }
+  .scopewrap { display: grid; grid-template: minmax(0, 2fr) minmax(0, 3fr) auto / minmax(0, 1fr); }
+  .cv { position: relative; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .axis { display: flex; justify-content: space-between; font-size: .75rem; color: var(--dim); padding: .2rem .5rem; min-height: 1.3rem; }
+  .scopeoff { position: absolute; inset: 0; padding: 1rem; display: grid; place-content: center; color: #4a5a64; font-size: .85rem;
+    letter-spacing: .1em; text-align: center; line-height: 1.7; text-wrap: balance; }
 
-  /* controls readout */
-  .knobs { grid-column: span 7; }
-  .knobgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px 6px; margin-top: 12px; }
-  .knob { text-align: center; }
-  .knob svg { width: 56px; height: 56px; }
+  /* levels and functions: as many columns as suit the shape of the space */
+  .fit { container-type: size; }
+  .knobgrid, .lampgrid { height: 100%; display: grid; grid-auto-rows: minmax(0, 1fr); gap: .3rem; }
+  .knobgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @container (min-aspect-ratio: 1/1) { .knobgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+  @container (min-aspect-ratio: 2/1) { .knobgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+  @container (min-aspect-ratio: 8/1) { .knobgrid { grid-template-columns: repeat(14, minmax(0, 1fr)); } }
+  .knob { text-align: center; min-height: 0; display: flex; flex-direction: column; line-height: 1.15; }
+  .knob svg { flex: 1 1 0; min-height: 0; width: 100%; }
   .knob .ptr { transition: transform .25s; transform-origin: 30px 30px; }
-  .knob .v { font-size: 12px; color: var(--ink); }
-  .lamps { grid-column: span 5; }
-  .lampgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px 8px; margin-top: 12px; }
-  .lampgrid .lamp { font-size: 11px; letter-spacing: .1em; color: var(--dim); }
+  .knob .label { letter-spacing: .06em; }
+  .knob .v { font-size: .85rem; color: var(--ink); white-space: nowrap; }
+  .lampgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @container (min-width: 23rem) { .lampgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container (min-width: 46rem) and (max-height: 8rem) { .lampgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  .lampgrid .lamp { font-size: .85rem; letter-spacing: .04em; color: var(--dim); white-space: nowrap; line-height: 1.1; }
   .lampgrid .lamp.lit { color: var(--ink); }
-  .lampgrid .lamp em { font-style: normal; color: var(--amber); margin-left: 2px; }
+  .lampgrid .lamp em { font-style: normal; color: var(--amber); }
 
   /* presets, keyer */
-  .presets { grid-column: span 7; }
-  .keyer { grid-column: span 5; }
-  .preset { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 12px;
-    border: 1px solid var(--edge); border-radius: 6px; background: #0d1114; margin-top: 10px; }
-  .preset h3 { margin: 0; font-size: 14px; letter-spacing: .12em; color: #fff; }
-  .preset p { margin: 0; grid-column: 1; font-size: 11px; color: var(--dim); line-height: 1.5; }
-  .btn { grid-row: span 2; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .2em;
-    padding: 9px 14px; border-radius: 4px; color: var(--amber); background: #1d1608; border: 1px solid #5a4212; }
+  .preset { display: grid; grid-template-columns: 1fr auto; gap: .3rem .8rem; align-items: center; padding: .6rem .8rem;
+    border: 1px solid var(--edge); border-radius: .4rem; background: #0d1114; margin-bottom: .5rem; }
+  .preset h3 { margin: 0; font-size: 1.05rem; letter-spacing: .1em; color: #fff; }
+  .preset p { margin: 0; grid-column: 1 / -1; font-size: .85rem; color: #8b99a5; line-height: 1.45; }
+  .btn { cursor: pointer; font: inherit; font-size: .85rem; font-weight: 700; letter-spacing: .16em;
+    padding: .5rem .9rem; border-radius: .3rem; color: var(--amber); background: #1d1608; border: 1px solid #5a4212; }
   .btn:hover { background: #2a1f0a; }
   .btn.arm { color: #170700; background: var(--amber); border-color: #ffd58a; }
   .btn:disabled { opacity: .35; cursor: default; }
-  #job { margin-top: 12px; padding: 10px 12px; font-size: 11px; line-height: 1.5; color: var(--green); display: none; }
+  #job { flex: none; padding: .5rem .8rem; font-size: .85rem; line-height: 1.45; color: var(--green); display: none; }
   #job.bad { color: var(--red); }
   #job summary { cursor: pointer; }
-  #jobout { margin-top: 8px; white-space: pre-wrap; max-height: 200px; overflow: auto; }
-  .mem { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid #1c2227; font-size: 12px; }
+  .presets:has(#job[open]) #presets { display: none; }        /* the open log has the panel to itself */
+  #job[open] { flex: 1 1 0; min-height: 0; }
+  #jobout { position: absolute; inset: 2.3rem .8rem .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mem { display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; padding: .28rem 0; border-bottom: 1px solid #1c2227; font-size: .9rem;
+    line-height: 1.3; overflow-wrap: anywhere; }
   .mem b { color: var(--amber); }
   .mem span:empty::after { content: "—"; color: #33424b; }
-  .facts { margin-top: 14px; display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 11px; }
+  .facts { margin: .6rem 0 0; display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; font-size: .82rem; line-height: 1.3; }
   .facts dt { color: var(--dim); } .facts dd { margin: 0; }
-  @media (max-width: 980px) { .main, .meter, .knobs, .lamps, .presets, .keyer { grid-column: 1 / -1; } }
 </style>
 </head>
-<body class="offline">
+<body class="offline" data-tab="scope">
 <div class="rack">
 
   <section class="panel top">
-    <div><div class="call" id="call">——</div><div class="model">IC-705 · CI-V HARNESS</div></div>
+    <div><div class="call" id="call">——</div><div class="model full">IC-705 · CI-V HARNESS</div></div>
     <div class="spacer"></div>
     <div class="stat"><span class="label">Link</span><span class="lamp"><i class="led" id="linkled"></i><b id="link">—</b></span></div>
-    <div class="stat"><span class="label">Supply</span><b id="supply">—</b></div>
+    <div class="stat full"><span class="label">Supply</span><b id="supply">—</b></div>
     <div class="stat"><span class="label">UTC</span><b id="utc">—</b></div>
-    <div class="stat"><span class="label">Radio clock</span><b id="rclock">—</b></div>
+    <div class="stat full"><span class="label">Radio clock</span><b id="rclock">—</b></div>
     <div class="onair" id="onair">STANDBY</div>
   </section>
 
@@ -156,11 +241,12 @@
       </div>
       <svg id="freq" viewBox="0 0 690 150" aria-label="frequency"></svg>
       <div class="sub"><span id="band">—</span><span>MHz · kHz · Hz</span></div>
+      <div class="bar compact"><span class="label" id="sname">S</span><div class="track"><div class="level" id="b-s"></div></div><span class="val" id="v-s">—</span></div>
     </div>
   </section>
 
-  <section class="panel meter">
-    <div class="glass dial">
+  <section class="panel deck meter">
+    <div class="glass dial fill">
       <svg viewBox="0 0 300 180" id="smeter">
         <path d="M 43.5 95.4 A 130 130 0 0 1 142.7 40.2" fill="none" stroke="#e9dcc0" stroke-width="2"/>
         <path d="M 142.7 40.2 A 130 130 0 0 1 256.5 95.4" fill="none" stroke="#ff4136" stroke-width="3"/>
@@ -174,33 +260,34 @@
     <div class="bars" id="bars"></div>
   </section>
 
-  <section class="panel scope">
-    <div class="scopehead">
+  <section class="panel deck scope">
+    <div class="head">
       <span class="label">Spectrum scope</span>
       <button class="switch" id="scopebtn"><i class="led" id="scopeled"></i>SCOPE</button>
       <span class="label" id="scopenote"></span>
     </div>
-    <div class="glass scopewrap">
-      <canvas id="spec"></canvas><canvas id="fall"></canvas>
+    <div class="glass scopewrap fill">
+      <div class="cv"><canvas id="spec"></canvas></div><div class="cv"><canvas id="fall"></canvas></div>
       <div class="axis"><span id="ax-lo"></span><span id="ax-mid"></span><span id="ax-hi"></span></div>
-      <div class="scopeoff" id="scopeoff">SCOPE OFF<br>switching it on opens the scope on the radio's own screen,<br>which hides the memory name there</div>
+      <div class="scopeoff" id="scopeoff">SCOPE OFF<br>switching it on opens the scope on the radio's own screen, which hides the memory name there</div>
     </div>
   </section>
 
-  <section class="panel knobs"><span class="label">Levels</span><div class="knobgrid" id="knobs"></div></section>
-  <section class="panel lamps"><span class="label">Functions</span><div class="lampgrid" id="lamps"></div></section>
+  <section class="panel deck knobs"><span class="label">Levels</span><div class="fit fill"><div class="knobgrid" id="knobs"></div></div></section>
+  <section class="panel deck lamps"><span class="label">Functions</span><div class="fit fill"><div class="lampgrid" id="lamps"></div></div></section>
 
-  <section class="panel presets">
-    <span class="label">Presets · load the whole radio state</span>
-    <div id="presets"></div>
-    <details class="glass" id="job"><summary id="jobhead"></summary><div id="jobout"></div></details>
+  <section class="panel deck presets">
+    <div class="head"><span class="label">Presets</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
+    <div class="paged fill" id="presets"></div>
+    <details class="glass" id="job"><summary id="jobhead"></summary><div class="paged" id="jobout"></div></details>
   </section>
 
-  <section class="panel keyer">
-    <span class="label">Keyer memories</span>
-    <div id="keyer"></div>
-    <dl class="facts" id="facts"></dl>
+  <section class="panel deck keyer">
+    <div class="head"><span class="label">Keyer memories</span><span class="pager" hidden><button aria-label="previous page">‹</button><span></span><button aria-label="next page">›</button></span></div>
+    <div class="paged fill" id="keyerbody"><div id="keyer"></div><dl class="facts" id="facts"></dl></div>
   </section>
+
+  <nav class="tabs compact" role="tablist" id="tabs"></nav>
 </div>
 
 <script>
@@ -254,7 +341,7 @@ const interp = (pts, raw) => { for (let i = 1; i < pts.length; i++) if (raw <= p
 const PO = [[0, 0], [143, 50], [213, 100]], SWR = [[0, 1], [48, 1.5], [80, 2], [120, 3], [255, 6.4]];
 
 const BARS = [["PO", "po"], ["SWR", "swr"], ["ALC", "alc"], ["Vd", "vd"], ["Id", "id"]];
-$("bars").innerHTML = BARS.map(([label, id]) => `<div class="bar"><span class="label">${label}</span><div class="track"><div class="fill" id="b-${id}"></div></div><span class="val" id="v-${id}">—</span></div>`).join("");
+$("bars").innerHTML = BARS.map(([label, id]) => `<div class="bar"><span class="label">${label}</span><div class="track"><div class="level" id="b-${id}"></div></div><span class="val" id="v-${id}">—</span></div>`).join("");
 function bar(id, frac, text) { $("b-" + id).style.width = (100 * Math.max(0, Math.min(1, frac))) + "%"; $("v-" + id).textContent = text; }
 
 // ---- knobs and lamps ----
@@ -285,33 +372,40 @@ function lamp(id, on, note = "", color = "") {
 // ---- scope ----
 const spec = $("spec"), fall = $("fall"), sctx = spec.getContext("2d"), fctx = fall.getContext("2d");
 let lastSweep = -1;
-function sizeCanvases() {                // setting a canvas's size wipes it, so only when it really changed
-  for (const c of [spec, fall]) if (c.width !== c.clientWidth || c.height !== c.clientHeight) { c.width = c.clientWidth; c.height = c.clientHeight; }
+const ratio = () => Math.min(3, devicePixelRatio || 1);
+function sizeCanvases() {                // setting a canvas's size wipes it, so the picture is carried over
+  for (const c of [spec, fall]) {
+    const w = Math.round(c.clientWidth * ratio()), h = Math.round(c.clientHeight * ratio());
+    if (!w || !h || (c.width === w && c.height === h)) continue;       // (no size: its tab is not showing)
+    const old = document.createElement("canvas"); old.width = c.width; old.height = c.height;
+    old.getContext("2d").drawImage(c, 0, 0);
+    c.width = w; c.height = h; c.getContext("2d").drawImage(old, 0, 0, w, h);
+  }
 }
-addEventListener("resize", sizeCanvases); sizeCanvases();
+new ResizeObserver(sizeCanvases).observe(document.querySelector(".scopewrap")); sizeCanvases();
 function heat(v) {                       // 0..1 -> colour: black, blue, cyan, amber, white
   const stops = [[0, 2, 6, 12], [.25, 10, 40, 110], [.5, 30, 190, 210], [.75, 255, 180, 58], [1, 255, 255, 255]];
   for (let i = 1; i < stops.length; i++) if (v <= stops[i][0]) { const a = stops[i - 1], b = stops[i], t = (v - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(k => Math.round(a[k] + (b[k] - a[k]) * t)); }
   return [255, 255, 255];
 }
 function drawSweep(sw) {
-  const pts = sw.points, w = spec.width, h = spec.height, n = pts.length;
+  const pts = sw.points, w = spec.width, h = spec.height, n = pts.length, px = ratio(), step = Math.round(2 * px);
   sctx.clearRect(0, 0, w, h);
-  sctx.strokeStyle = "#1f3540"; sctx.lineWidth = 1;
+  sctx.strokeStyle = "#1f3540"; sctx.lineWidth = px;
   for (let i = 1; i < 10; i++) { const x = Math.round(w * i / 10) + .5; sctx.beginPath(); sctx.moveTo(x, 0); sctx.lineTo(x, h); sctx.stroke(); }
   sctx.beginPath(); sctx.moveTo(0, h);
   pts.forEach((v, i) => sctx.lineTo(i / (n - 1) * w, h - 2 - (v / 160) * (h - 6)));
   sctx.lineTo(w, h); sctx.closePath();
   const g = sctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#5fd7ffcc"); g.addColorStop(1, "#5fd7ff11");
-  sctx.fillStyle = g; sctx.fill(); sctx.strokeStyle = "#9be7ff"; sctx.lineWidth = 1.2; sctx.stroke();
+  sctx.fillStyle = g; sctx.fill(); sctx.strokeStyle = "#9be7ff"; sctx.lineWidth = 1.2 * px; sctx.stroke();
   if (tuned >= sw.lo && tuned <= sw.hi) {          // where the radio is tuned
     const x = Math.round((tuned - sw.lo) / (sw.hi - sw.lo) * w) + .5;
-    sctx.strokeStyle = "#ffb43a"; sctx.lineWidth = 1.5; sctx.beginPath(); sctx.moveTo(x, 0); sctx.lineTo(x, h); sctx.stroke();
+    sctx.strokeStyle = "#ffb43a"; sctx.lineWidth = 1.5 * px; sctx.beginPath(); sctx.moveTo(x, 0); sctx.lineTo(x, h); sctx.stroke();
   }
-  fctx.drawImage(fall, 0, 0, fall.width, fall.height - 2, 0, 2, fall.width, fall.height - 2);
+  if (fall.height > step) fctx.drawImage(fall, 0, 0, fall.width, fall.height - step, 0, step, fall.width, fall.height - step);
   const row = fctx.createImageData(fall.width, 1);
   for (let x = 0; x < fall.width; x++) { const [r, gg, b] = heat(Math.min(1, pts[Math.floor(x / fall.width * n)] / 110)); row.data.set([r, gg, b, 255], x * 4); }
-  fctx.putImageData(row, 0, 0); fctx.putImageData(row, 0, 1);
+  for (let y = 0; y < step; y++) fctx.putImageData(row, 0, y);
   const mhz = v => (v / 1e6).toFixed(4);
   $("ax-lo").textContent = mhz(sw.lo); $("ax-mid").textContent = mhz((sw.lo + sw.hi) / 2); $("ax-hi").textContent = mhz(sw.hi);
 }
@@ -323,13 +417,50 @@ function demoSweep(n) {                  // made-up signals, for looking at the 
 }
 $("scopebtn").onclick = () => post("/api/scope", {on: !scopeOn});
 
+// ---- tabs (small windows) and page buttons ----
+const TABS = [["scope", "SCOPE"], ["meter", "METER"], ["knobs", "LEVELS"], ["lamps", "FUNCS"], ["presets", "PRESET"], ["keyer", "KEYER"]];
+$("tabs").innerHTML = TABS.map(([id, label]) => `<button class="tab" role="tab" data-tab="${id}">${label}</button>`).join("");
+function showTab(id) {
+  document.body.dataset.tab = id;
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.tab === id));
+  try { localStorage.setItem("rig-tab", id); } catch (e) { /* not remembered, then */ }
+  turnPages();
+}
+const PAGERS = [];
+function pager(panel, target) {          // target() is what the buttons page through now
+  const nav = document.querySelector(panel + " .pager"), [back, text, on] = nav.children;
+  const view = () => {                   // pages overlap by about a line, so that no line is only seen cut in half
+    const el = target(), step = Math.max(20, el.clientHeight - 1.5 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+    const extra = el.scrollHeight - el.clientHeight;
+    return {el, step, extra, pages: extra > 2 ? 1 + Math.ceil(extra / step) : 1, page: Math.ceil((el.scrollTop - 1) / step)};
+  };
+  const update = () => {
+    const {el, pages, page} = view();
+    if (!el.clientHeight) return;        // its tab is not showing
+    nav.hidden = pages === 1;
+    text.textContent = `${page + 1}/${pages}`; back.disabled = page <= 0; on.disabled = page >= pages - 1;
+  };
+  const turn = by => { const {el, step, page} = view(); el.scrollTop = (page + by) * step; update(); };
+  back.onclick = () => turn(-1); on.onclick = () => turn(1);
+  PAGERS.push(update);
+}
+const turnPages = () => PAGERS.forEach(update => update());
+pager(".presets", () => $("job").open ? $("jobout") : $("presets"));
+pager(".keyer", () => $("keyerbody"));
+$("job").addEventListener("toggle", turnPages);
+addEventListener("resize", turnPages);
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.dataset.tab));
+let firstTab = null; try { firstTab = localStorage.getItem("rig-tab"); } catch (e) { /* the scope, then */ }
+showTab(TABS.some(([id]) => id === firstTab) ? firstTab : "scope");
+
 // ---- presets ----
 let armed = null, armTimer = null, jobRunning = false;
 function drawPresets(list) {
   $("presets").innerHTML = list.map(p => `<div class="preset"><h3>${esc(p.name)}</h3>
     <button class="btn" data-name="${esc(p.name)}">LOAD</button>
     <p>${esc(p.summary)} · saved ${esc(p.saved.slice(0, 16).replace("T", " "))}${p.memories ? " · " + p.memories + " memory channels" : ""}<br>${esc(p.note)}</p></div>`).join("")
-    || `<p class="label" style="margin-top:12px">no presets yet: ./ic705.py preset save NAME</p>`;
+    || `<p class="label" style="white-space:normal">no presets yet: ./ic705.py preset save NAME</p>`;
+  turnPages();
   document.querySelectorAll(".btn").forEach(b => b.onclick = () => {
     if (armed !== b) {              // first press arms, second press loads
       if (armed) { armed.classList.remove("arm"); armed.textContent = "LOAD"; }
@@ -350,7 +481,9 @@ function showJob(job) {
   el.style.display = "block"; el.classList.toggle("bad", job.ok === false);
   $("jobhead").textContent = job.running ? `Restoring ${job.name} …` : `${job.name}: ${job.ok ? "restored" : "FAILED"}`;
   $("jobout").textContent = job.output;
+  $("jobout").scrollTop = 0;
   el.open = job.ok === false;     // opens by itself only for an error
+  document.querySelector(".tab[data-tab=presets]").classList.toggle("bad", job.ok === false);
   if (jobRunning && !job.running) loadInfo();
   jobRunning = job.running;
 }
@@ -373,16 +506,16 @@ function render(s) {
   if (s.tx) {
     const po = interp(PO, m.po), swr = interp(SWR, m.swr);
     $("needle").style.transform = `rotate(${angle(m.po * 255 / 213)}deg)`; $("mlabel").textContent = "PO"; $("mvalue").textContent = po.toFixed(0) + "%";
-    bar("po", po / 100, po.toFixed(0) + "%"); bar("swr", (swr - 1) / 2, swr.toFixed(1) + ":1"); bar("alc", m.alc / 120, m.alc);
+    $("sname").textContent = "PO"; bar("s", po / 100, po.toFixed(0) + "%"); bar("po", po / 100, po.toFixed(0) + "%"); bar("swr", (swr - 1) / 2, swr.toFixed(1) + ":1"); bar("alc", m.alc / 120, m.alc);
   } else {
     $("needle").style.transform = `rotate(${angle(m.s || 0)}deg)`; $("mlabel").textContent = "S"; $("mvalue").textContent = sUnits(m.s || 0);
-    bar("po", 0, "—"); bar("swr", 0, "—"); bar("alc", 0, "—");
+    $("sname").textContent = "S"; bar("s", (m.s || 0) / 241, sUnits(m.s || 0)); bar("po", 0, "—"); bar("swr", 0, "—"); bar("alc", 0, "—");
   }
   if (s.volts != null) {
     bar("vd", s.volts / 16, s.volts.toFixed(1) + " V"); bar("id", s.amps / 4, s.amps.toFixed(2) + " A");
-    $("supply").textContent = (s.battery ? "BATT " : "EXT ") + s.volts.toFixed(1) + " V";
+    facts.supply = $("supply").textContent = (s.battery ? "BATT " : "EXT ") + s.volts.toFixed(1) + " V";
   }
-  $("rclock").textContent = s.clock || "—";
+  facts.clock = $("rclock").textContent = s.clock || "—";
   for (const [id] of KNOBS) if (s.levels && id in s.levels) knob(id, s.levels[id]);
   const f = s.funcs || {};
   lamp("preamp", f.preamp, f.preamp > 1 ? f.preamp : ""); lamp("att", s.att, s.att ? s.att.toString(16) + "dB" : "", "amber");
@@ -406,7 +539,10 @@ const facts = {radio: {}, tx: null};
 function drawFacts() {
   const rows = Object.entries(facts.radio);
   if (facts.tx) rows.push(["Harness TX limits", `${facts.tx.max_power_pct}% power · ${facts.tx.max_seconds} s · SWR ${facts.tx.max_swr}`]);
-  $("facts").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  $("facts").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")
+    + [["Supply", facts.supply], ["Radio clock", facts.clock]].map(([k, v]) =>      // where the top strip has no room for them
+      `<dt class="compact">${k}</dt><dd class="compact">${esc(v || "—")}</dd>`).join("");
+  turnPages();
 }
 function loadInfo() {
   fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; facts.tx = info.tx_limits; drawPresets(info.presets); drawFacts(); });
