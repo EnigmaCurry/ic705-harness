@@ -924,6 +924,33 @@ class MatrixBridge(unittest.TestCase):
         self.fake.on = True
         self.said(lambda s: "The radio is on." in s, seconds=30)
 
+    def cw_decoder(self):
+        script = os.path.join(self.tmp.name, "decoder.py")
+        with open(script, "w") as f:            # copies something all the time
+            f.write("import time\nwhile True:\n    print('TEST', flush=True)\n    time.sleep(1)\n")
+        return f"{sys.executable} {script}"
+
+    def test_nothing_is_copied_outside_cw(self):
+        copies = lambda s: sum("CW (7.030): `TEST" in x for x in s)
+        self.fake.store["04"] = b"\x00\x01"     # LSB from the start
+        self.start(decoder=self.cw_decoder(), decoder_lag=0.0)
+        self.said(lambda s: "The radio is in LSB: not copying until it is in CW." in s)
+        self.fake.store["04"] = b"\x01\x01"     # from one voice mode to another is not news
+        time.sleep(5)
+        self.assertEqual(copies(self.home.said), 0)
+        self.assertEqual(sum("not copying until" in x for x in self.home.said), 1)
+        self.home.incoming.append(("@op:test", "!status"))
+        self.said(lambda s: any("Not copying CW: the radio is in USB." in x for x in s))
+        self.fake.store["04"] = b"\x07\x01"     # CW-R counts as CW
+        self.said(lambda s: "The radio is in CW: copying again." in s)
+        self.said(lambda s: copies(s) > 0)
+
+    def test_cw_only_can_be_switched_off(self):
+        self.fake.store["04"] = b"\x00\x01"
+        self.start(decoder=self.cw_decoder(), cw_only=False)
+        self.said(lambda s: "Received CW (7.030): `TEST`" in s)
+        self.assertFalse(any("not copying" in x for x in self.home.said))
+
     def test_missing_decoder_is_said_not_fatal(self):
         self.start(decoder="no-such-decoder-program --wpm 20")
         self.said(lambda s: any("no-such-decoder-program is not installed" in x for x in s))
@@ -968,6 +995,14 @@ class MatrixBridge(unittest.TestCase):
             self.fake.transmitting = False
             # (this pretend decoder has no lag, so a word can be copied before the radio is seen to transmit)
             self.assertLessEqual(sum(x.startswith("Received CW") for x in self.home.said), 2)
+            # in another mode, a signal gets no message at all
+            self.fake.store["04"] = b"\x00\x01"
+            self.said(lambda s: "The radio is in LSB: not copying until it is in CW." in s)
+            time.sleep(1.5)                         # whatever was open is finished
+            before = len(self.home.said)
+            open(flag, "w").close()
+            time.sleep(4)
+            self.assertEqual(self.home.said[before:], [])
         finally:
             ic705.audio_source = real
 

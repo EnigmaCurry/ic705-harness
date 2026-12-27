@@ -268,6 +268,14 @@ over the noise when it was heard, by the same test the recorder uses
 (`signal_gate`, `gate_db` and `gate_seconds` in `matrix.toml`). What is
 dropped shows in the service's log as "dropped, no signal".
 
+Voices and data decode as nonsense, so the bridge copies only while the radio
+is in CW or CW-R. In any other mode it posts no copy and asks the assistant
+for no hints; it says so in the room, and again when copying goes on (not with
+`radio_notices = false`). It checks the mode every 2 seconds. Set
+`cw_only = false` in `matrix.toml` to copy in every mode, for example to read
+CW while listening in SSB. The recorder is not affected: it records signals in
+every mode.
+
 To run it all the time, beside the recorder:
 
 ```

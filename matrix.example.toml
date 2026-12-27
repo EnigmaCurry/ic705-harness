@@ -50,6 +50,10 @@ settle_seconds = 8.0
 # message of its own.
 decoder_lag = 5.0
 
+# Copy only while the radio is in CW or CW-R: voices and data decode as
+# nonsense. false: copy in every mode, for example CW heard while in SSB.
+cw_only = true
+
 # A decoder makes letters out of band noise (lone E's, S's and T's). With the
 # gate on, copy is only posted if the audio had a signal over the noise when
 # it was heard. gate_db is how far over the noise counts; gate_seconds allows

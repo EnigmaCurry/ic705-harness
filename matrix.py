@@ -42,6 +42,7 @@ DEFAULTS = {
     "settle_seconds": 8.0,  # then wait this long for the decoder, which runs behind, to finish
     "decoder_lag": 5.0,     # copy that arrives this long after our own sending ended is still ours
     "radio_notices": True,  # say in the room when the radio is switched off, unplugged, or back
+    "cw_only": True,        # copy only while the radio is in CW or CW-R: voices decode as nonsense
     "signal_gate": True,    # only post copy that came while there was a signal over the noise
     "gate_db": 6.0,         # how far over the noise counts as a signal
     "gate_seconds": 8.0,    # copy counts if a signal was heard this recently (the decoder lags)
@@ -180,6 +181,8 @@ class Bridge:
         self.tuned_cache = (-1e9, None)
         self.last_signal = -1e9         # when the audio last had a signal in it
         self.listening = False          # the signal detector is running
+        self.paused = None              # the radio's mode, while it is not CW and so nothing is copied
+        self.resumed = -1e9             # when copying last started again
         self.stopping = threading.Event()
         self.agent = None               # the assistant, if [agent] is filled in
         self.asks = queue.Queue()       # for it: ("chat", who, text) and ("cw", where, text)
@@ -231,7 +234,8 @@ class Bridge:
         if word == "help":
             self.say(HELP)
         elif word == "status":
-            self.say(self.run_ic705("status")[1] + f"\n!tx is {'allowed' if self.transmit else 'switched off in matrix.toml'}")
+            self.say(self.run_ic705("status")[1] + f"\n!tx is {'allowed' if self.transmit else 'switched off in matrix.toml'}"
+                     + (f"\nNot copying CW: the radio is in {self.paused}." if self.paused else ""))
         elif word == "stop":
             if operator:
                 self.stop_sending()
@@ -365,6 +369,8 @@ class Bridge:
         if feed:
             feed.stdout.close()
         for line in dec.stdout:
+            if self.paused or time.monotonic() - self.resumed < self.cfg["decoder_lag"]:
+                continue                # not CW, or (the decoder runs behind) heard before it was CW again
             if self.cfg["signal_gate"] and time.monotonic() - self.last_signal > self.cfg["gate_seconds"]:
                 print(f"dropped, no signal: {clean_copy(line)}", flush=True)     # a decoder makes letters out of noise
                 continue
@@ -399,7 +405,7 @@ class Bridge:
                     if len(chunk) < ic705.BLOCK * 2:
                         break
                     self.listening = True
-                    if detector.feed(chunk)[0]:
+                    if detector.feed(chunk)[0] and not self.paused:     # (paused, it still learns the noise)
                         self.last_signal = time.monotonic()
             except (SystemExit, OSError):
                 pass                        # the radio's sound card is not there
@@ -542,6 +548,41 @@ class Bridge:
             finally:
                 port.close()
 
+    def check_mode(self):
+        """Pause copying while the radio is in another mode than CW. False if the radio could not be
+        asked (off, unplugged, or busy): then what was known last still holds."""
+        import civ
+        import ic705
+        args, cfg = argparse.Namespace(port=None), ic705.load_config()
+        try:
+            port = civ.Port(ic705.port_path(args, cfg), lock_timeout=0.5)
+        except (OSError, civ.CivError, TypeError):
+            return False
+        try:
+            mode = civ.Radio(port, cfg.get("address", civ.RADIO_ADDR)).mode()[0]
+        except (OSError, civ.CivError):
+            return False
+        finally:
+            port.close()
+        paused = None if mode in ("CW", "CW-R") else mode
+        if self.paused and not paused:
+            self.resumed = time.monotonic()
+        self.paused = paused
+        return True
+
+    def watch_mode(self):
+        """Keep check_mode's answer fresh, and tell the room when copying pauses or goes on: only
+        once two checks agree, so that turning through the modes does not fill the room."""
+        before = None
+        while not self.stopping.is_set():
+            known = bool(self.sending) or self.check_mode()     # while sending, it is in CW
+            copying = not self.paused
+            if known and copying == before and self.cfg["radio_notices"]:
+                self.note("mode", copying, "The radio is in CW: copying again." if copying else
+                          f"The radio is in {self.paused}: not copying until it is in CW.", quiet_first=copying)
+            before = copying if known else before
+            self.stopping.wait(2 if known else 5)
+
     def tuned(self):
         """Where the radio is tuned, in MHz, as "144.060"; asked at most every 15 seconds."""
         at, value = self.tuned_cache
@@ -571,6 +612,9 @@ class Bridge:
         jobs = [self.sender, self.poster] + ([self.decoder] if self.cfg["decoder"] else [])
         if self.cfg["decoder"] and self.cfg["signal_gate"]:
             jobs += [self.listen, self.watch_transmit]
+        if self.cfg["decoder"] and self.cfg["cw_only"]:
+            self.check_mode()           # before the decoder starts
+            jobs.append(self.watch_mode)
         if self.cfg.get("radio_notices", True):
             jobs.append(self.power)
         if self.agent:
