@@ -11,6 +11,39 @@ straight to the radio's serial port (no Hamlib). Audio needs PipeWire.
 > real IC-705. **Nothing has been transmitted yet**: `cw` and `ptt` are tested
 > only against a pretend radio. See "Confirmed on hardware" at the end.
 
+## Quick start
+
+On a Linux host with systemd, PipeWire and podman (4.4 or later, for quadlets),
+connect the radio over USB, switch it on, and give this prompt to a coding agent that
+can run commands there, such as Claude Code:
+
+```
+Install the IC-705 harness on this machine, as a podman quadlet under my own user.
+
+Clone https://github.com/EnigmaCurry/ic705-harness and read its README.md
+first: follow "Setup" and "Running it all the time", and CLAUDE.md for the
+rules on operating the radio.
+
+- Before you start, check that podman, systemd user services, PipeWire and
+  the radio's USB serial ports are there, and that I may open the ports. If
+  something is missing, or needs sudo, show me the command and ask first.
+- Ask me for my call sign. Make ic705.toml from ic705.example.toml, readable
+  only by me. Leave the [tx] limits as they are, transmitting from the rig
+  page off, the page on 127.0.0.1, and the Matrix bridge off.
+- Create the presets and recordings folders if they are not there. Build the
+  image with container/rebuild, set the paths in the copy of
+  container/ic705.container that you install to where this checkout is, and
+  start ic705.service.
+- Ask whether it should also run while I am not logged in (loginctl enable-linger).
+- Do not transmit, and do not change any setting of the radio. If one should
+  be changed, such as USB SEND, tell me which and why.
+- Finish by checking that the service is active, that its log has no errors,
+  and that http://127.0.0.1:7050 says the radio is online. Then tell me what
+  you did, where the settings are, and how to stop, update and remove it.
+```
+
+The rest of this file is the same thing by hand, and everything else.
+
 ## Setup
 
 The radio shows up as two serial ports and a USB sound card. The harness finds
