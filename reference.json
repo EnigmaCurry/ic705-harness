@@ -2,6 +2,15 @@
  "title": "Reference",
  "pages": [
   {
+   "title": "Notes",
+   "about": "your own",
+   "blocks": [
+    {
+     "tool": "notes"
+    }
+   ]
+  },
+  {
    "title": "Band plan",
    "about": "US: license classes and customary use",
    "note": "US rules (FCC), with the customary use of each part (ARRL). Checked December 2026.",
@@ -961,6 +970,222 @@
       ["QSY", "change frequency"],
       ["QTH", "my location is ..."],
       ["QTR", "the time is ..."]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Contests and activities",
+   "about": "POTA, SOTA, Field Day, what to send",
+   "pages": [
+    {
+     "title": "Parks and summits",
+     "note": "Ask for a spot, or spot yourself, so that others find you.",
+     "blocks": [
+      {
+       "columns": ["", "To count", "Exchange"],
+       "rows": [
+        ["POTA", "10 contacts in one UTC day", "No exchange is required; RST and state are customary."],
+        ["SOTA", "4 contacts for the points", "Signal reports both ways."]
+       ]
+      },
+      {
+       "title": "As the activator",
+       "phrases": [
+        ["CQ POTA DE {my} {my} K", "calling from a park"],
+        ["CQ SOTA DE {my} {my} K", "calling from a summit"],
+        ["GM UR 599 599 BK", "greeting and report"],
+        ["BK TU 73 DE {my} QRZ", "thanks, who is next?"]
+       ]
+      },
+      {
+       "title": "As the hunter",
+       "phrases": [
+        ["{my}", "your call sign, once"],
+        ["BK GM TU UR 599 599", "then your state twice, and BK"],
+        ["P2P", "you are in a park too"],
+        ["S2S", "you are on a summit too"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Contest exchanges",
+     "note": "Read the rules of the contest: exchanges change. In a run, say only what is needed.",
+     "blocks": [
+      {
+       "columns": ["Contest", "You send", "Example"],
+       "rows": [
+        ["ARRL Field Day", "class and section", "2A UT"],
+        ["ARRL Sweepstakes", "number, precedence, call, check, section", "12 Q N0CALL 99 UT"],
+        ["ARRL DX, US and Canada", "RST and state or province", "5NN UT"],
+        ["ARRL DX, others", "RST and power", "5NN 100"],
+        ["CQ WW DX", "RST and CQ zone", "5NN 03"],
+        ["CQ WPX", "RST and serial number", "5NN 001"]
+       ]
+      },
+      {
+       "title": "Words used",
+       "columns": ["Word", "Meaning"],
+       "rows": [
+        ["class", "Field Day: how many transmitters, and the kind of station (A club, B one or two people, C mobile, D home, E home on emergency power, F emergency center)"],
+        ["precedence", "Sweepstakes: Q is QRP, 5 W or less"],
+        ["check", "Sweepstakes: the last two digits of the year you were first licensed"],
+        ["section", "the ARRL or RAC section, often the state"]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Call sign prefixes",
+   "about": "which country, how far, which way",
+   "pages": [
+    {
+     "title": "Look up",
+     "about": "a call sign, prefix or country",
+     "blocks": [
+      {
+       "tool": "calls"
+      }
+     ]
+    },
+    {
+     "title": "US call areas",
+     "note": "Where the call sign was first given. People keep it when they move.",
+     "blocks": [
+      {
+       "columns": ["Digit", "States"],
+       "rows": [
+        ["1", "CT ME MA NH RI VT"],
+        ["2", "NJ NY"],
+        ["3", "DE DC MD PA"],
+        ["4", "AL FL GA KY NC SC TN VA"],
+        ["5", "AR LA MS NM OK TX"],
+        ["6", "CA"],
+        ["7", "AZ ID MT NV OR UT WA WY"],
+        ["8", "MI OH WV"],
+        ["9", "IL IN WI"],
+        ["0", "CO IA KS MN MO NE ND SD"]
+       ]
+      },
+      {
+       "title": "Outside the 48 states",
+       "columns": ["Prefix", "Where"],
+       "rows": [
+        ["KL7 and others", "Alaska"],
+        ["KH6 and others", "Hawaii"],
+        ["KH2", "Guam"],
+        ["KP2", "US Virgin Islands"],
+        ["KP4", "Puerto Rico"]
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Grid squares",
+   "about": "distance and bearing",
+   "blocks": [
+    {
+     "tool": "grid"
+    }
+   ]
+  },
+  {
+   "title": "Antenna lengths",
+   "about": "dipole, vertical, loop",
+   "blocks": [
+    {
+     "tool": "antenna",
+     "bands": [
+      ["160 m", "1.850"],
+      ["80 m", "3.550"],
+      ["60 m", "5.360"],
+      ["40 m", "7.050"],
+      ["30 m", "10.120"],
+      ["20 m", "14.060"],
+      ["17 m", "18.090"],
+      ["15 m", "21.060"],
+      ["12 m", "24.910"],
+      ["10 m", "28.100"],
+      ["6 m", "50.100"],
+      ["2 m", "144.200"],
+      ["70 cm", "432.100"]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Satellites",
+   "about": "FM repeaters and linear transponders",
+   "note": "From AMSAT and ARISS, December 2026. These change often: see the AMSAT status page for what is on. Tapping tunes to the downlink only.",
+   "pages": [
+    {
+     "title": "FM",
+     "about": "with an ordinary FM radio",
+     "blocks": [
+      {
+       "columns": ["Name", "Up", "Tone Hz", "Down"],
+       "rows": [
+        ["ISS", "145.990", "67", "437.800@FM"],
+        ["AO-91", "435.250", "", "145.960@FM"],
+        ["AO-123", "145.850", "67", "435.400@FM"],
+        ["RS95S", "145.920", "67", "436.950@FM"],
+        ["SO-50", "145.850", "67", "436.795@FM"],
+        ["SO-131", "145.925", "", "436.888@FM"],
+        ["TEVEL2", "145.970", "", "436.400@FM"]
+       ]
+      },
+      {
+       "title": "Notes",
+       "rows": [
+        ["SO-50", "first send 2 seconds with a 74.4 Hz tone to start its 10 minute timer"],
+        ["AO-91", "only while it is in sunlight: its batteries are failing"],
+        ["ISS", "voice contacts by the crew are on 145.800, SSTV on 437.550"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Linear, for CW and SSB",
+     "note": "All but AO-7 A are inverting: go up in frequency on the uplink and you come down lower. Send LSB to be heard on USB. AO-7 works only in sunlight, and changes between A and B.",
+     "blocks": [
+      {
+       "columns": ["Name", "Up", "Down"],
+       "rows": [
+        ["AO-7 A", "145.850–145.950", "29.400–29.500"],
+        ["AO-7 B", "432.125–432.175", "145.925–145.975"],
+        ["AO-73", "435.130–435.150", "145.950–145.970"],
+        ["FO-29", "145.900–146.000", "435.800–435.900"],
+        ["JO-97", "435.100–435.120", "145.855–145.875"],
+        ["RS-44", "145.935–145.995", "435.610–435.670"],
+        ["TO-108", "435.270–435.290", "145.915–145.935"]
+       ]
+      },
+      {
+       "title": "CW beacons",
+       "columns": ["Name", "MHz"],
+       "rows": [
+        ["FO-29", "435.795@CW"],
+        ["RS-44", "435.605@CW"]
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Doppler shift",
+     "note": "A satellite that is coming sounds higher, one that is leaving lower. Listen above the listed frequency at first, and follow it down.",
+     "blocks": [
+      {
+       "columns": ["Band", "At most, either way"],
+       "rows": [
+        ["2 m", "about 3.5 kHz"],
+        ["70 cm", "about 10 kHz"]
+       ]
+      }
      ]
     }
    ]

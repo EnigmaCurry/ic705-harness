@@ -34,7 +34,9 @@ operate the radio with them (`--json`, exit statuses). Python standard library o
   `recordings/` (`copylog.py`) that the page and the bridge read. The page
   refuses changes from a process under `IC705_NO_TX`: keep that.
 - `reference.json` is the text of the rig page's reference panel; in it
-  `7.030@CW` is a frequency to tune to, with its mode.
+  `7.030@CW` is a frequency to tune to, with its mode, and `"tool"` names one of
+  `TOOLS` in `rig.html`. `prefixes.json` is made from a CTY release
+  (country-files.com): keep its license. `recordings/notes.txt` is the user's.
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command
   line, `web.py` and `rig.html` are the live rig page (it transmits
   only by running `ic705.py cw ... --tx`, never by its own CI-V, and only when

@@ -367,7 +367,17 @@
   .refgrid { display: grid; gap: .1rem 1rem; margin-bottom: .9rem; } .refgrid span { display: flex; gap: .6rem; white-space: nowrap; } .refgrid b { color: #fff; min-width: 1ch; }
   .morse { letter-spacing: .12em; color: var(--amber); white-space: nowrap; }
   .refbody { container-type: inline-size; }
+  .tool label { display: block; margin-bottom: .6rem; font-size: .75rem; color: var(--dim); }
+  .tool input, .tool textarea { display: block; box-sizing: border-box; width: 100%; margin-top: .2rem; font: inherit; font-size: max(16px, 1rem); padding: .3rem .6rem;
+    color: var(--amber); background: var(--glass); border: 1px solid var(--edge); border-radius: .3rem; -webkit-user-select: text; user-select: text; }
+  .tool input { text-transform: uppercase; } .tool input::placeholder { text-transform: none; color: #4a5a64; }
+  .tool input:focus, .tool textarea:focus { outline: none; border-color: #5a4212; }
+  .tool .out td:last-child, .tool .out th:last-child { width: 62%; }
+  .tool .none { color: var(--dim); }
+  .tool[data-tool=notes] { height: 100%; } .tool textarea { height: calc(100% - 3.4rem); min-height: 5rem; resize: none; margin: 0 0 .5rem; line-height: 1.4; }
+  .tool .line { min-height: 1.35em; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; } .tool .row { display: flex; gap: .5rem; margin-bottom: .6rem; }
   @container (max-width: 15rem) { .refbody table { font-size: .72rem; } .refbody th, .refbody td { padding-right: .3rem; } .refbody th { font-size: .68rem; } .refbody .hz { white-space: normal; } }
+  @container (max-width: 20rem) { .refbody .hz { white-space: normal; } }
   @media (max-width: 340px) { .tabs { gap: .15rem; } .tab { font-size: .6rem; letter-spacing: -.02em; } }
   .facts { margin: .6rem 0 0; display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; font-size: .82rem; line-height: 1.3; }
   .facts dt { color: var(--dim); } .facts dd { margin: 0; }
@@ -1147,7 +1157,7 @@ $("copy").onclick = e => {               // a call sign starts an answer to that
 
 // ---- the reference: pages of reference.json, in a tree ----
 // Its cells are text; "7.030@CW" is a frequency that can be tapped to tune there, in that mode (USB-D: data on).
-let refDoc = null, refBand = null, refAt = {};       // refAt: {panel: titles of the pages down to the one it shows}
+let refDoc = null, refBand = null, refHz = null, refAt = {};       // refAt: {panel: titles of the pages down to the one it shows}
 try { refAt = Object(JSON.parse(localStorage.getItem("rig-ref"))); } catch (e) { /* the contents, then */ }
 function refPath(id) {                   // the pages down to the one shown; one that is gone ends it
   const path = [refDoc];
@@ -1161,7 +1171,8 @@ function refCell(text, code) {
   if (at) return `<td class="hz"><button class="go" data-mhz="${at[1]}" data-mode="${at[2]}" title="tune to ${at[1]} MHz, ${at[2]}">${at[1]}</button></td>`;
   return /^[\d.–]+$/.test(text) ? `<td class="hz">${esc(text)}</td>` : `<td>${code ? morse(text) : esc(text)}</td>`;
 }
-function refBlock(b) {
+function refBlock(b, id) {
+  if (b.tool) return b.tool in TOOLS ? `<div class="tool" data-tool="${b.tool}">${TOOLS[b.tool].html(b, id)}</div>` : "";
   const table = (rows, cls = "") => `<table class="${cls}">${b.columns ? `<tr>${b.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr>` : ""}${rows.join("")}</table>`;
   let html = (b.title ? `<h3>${esc(b.title)}</h3>` : "") + (b.note ? `<p>${esc(b.note)}</p>` : "");
   if (b.rows) html += table(b.rows.map((r, n) => `<tr>${r.map((c, i) => refCell(!i && r.length > 2 && n && c === b.rows[n - 1][0] ? "" : c, b.kind === "morse" && i === 1)).join("")}</tr>`),
@@ -1181,17 +1192,138 @@ function drawRef(id, top) {
   const path = refPath(id), page = path[path.length - 1], up = path[path.length - 2], panel = panelOf(id), body = panel.querySelector(".refbody"), b = panel.querySelector(".refup");
   b.hidden = !up; b.textContent = "↑ " + (path.length > 2 ? up.title.toUpperCase() : "ALL"); b.title = up ? "back to " + up.title : "";
   panel.querySelector(".label").textContent = page.title;
-  const html = (page.note ? `<p>${esc(page.note)}</p>` : "") + (page.blocks || []).map(refBlock).join("")
+  const html = (page.note ? `<p>${esc(page.note)}</p>` : "") + (page.blocks || []).map(b => refBlock(b, id)).join("")
     + (page.pages || []).map((p, i) => `<button class="reflink${p.title === refBand ? " now" : ""}" data-page="${i}"><b>${esc(p.title)}</b>${p.about ? `<small>${esc(p.about)}</small>` : ""}</button>`).join("");
   if (body.dataset.drawn !== html) { body.dataset.drawn = html; body.innerHTML = html; }      // redrawing would drop what is selected there
   if (top) body.scrollTop = 0;
+  runTools(id);
+}
+function runTools(id) {                  // works out what the tools on this panel's page show
+  for (const el of panelOf(id).querySelectorAll(".tool")) TOOLS[el.dataset.tool].run(el, id);
   turnPages();
 }
 const drawRefs = () => REFS.forEach(id => drawRef(id));
 function openRef(id, path) {
   refAt[id] = path.slice(1).map(p => p.title); drawRef(id, true);
+  if (notes && panelOf(id).querySelector("[data-tool=notes]")) loadNotes();      // (they may have been changed elsewhere)
   try { localStorage.setItem("rig-ref", JSON.stringify(refAt)); } catch (e) { /* not remembered, then */ }
 }
+
+// Tools: pages that work something out. html() is what does not change (redrawing would lose what is typed), run() fills in the rest.
+const table = (heads, rows) => `<table>${heads ? `<tr>${heads.map(h => `<th>${esc(h)}</th>`).join("")}</tr>` : ""}${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+const fill = (el, html) => { if (el.dataset.drawn !== html) { el.dataset.drawn = html; el.innerHTML = html; } };
+let myGrid = ""; try { myGrid = localStorage.getItem("rig-grid") || ""; } catch (e) { /* to be typed, then */ }
+const gridInput = `<label>Your grid square, or latitude and longitude<input class="mygrid" autocomplete="off" spellcheck="false" placeholder="kept in this browser"></label>`;
+function place(text) {                   // {lat, lon, grid} of a grid square (its middle) or "40.7, -111.9"; null if it is neither
+  text = text.trim().toUpperCase();
+  const at = /^(-?\d+(?:\.\d+)?)[\s,]+(-?\d+(?:\.\d+)?)$/.exec(text);
+  if (at) { const lat = +at[1], lon = +at[2]; return Math.abs(lat) < 90 && Math.abs(lon) <= 180 ? {lat, lon, grid: gridOf(lat, lon)} : null; }
+  if (!/^[A-R]{2}\d\d([A-X]{2})?$/.test(text)) return null;
+  const n = (i, zero) => text.charCodeAt(i) - zero.charCodeAt(0), fine = text.length === 6;
+  return {lon: n(0, "A") * 20 + n(2, "0") * 2 - 180 + (fine ? (n(4, "A") + .5) / 12 : 1), lat: n(1, "A") * 10 + n(3, "0") - 90 + (fine ? (n(5, "A") + .5) / 24 : .5), grid: text};
+}
+function gridOf(lat, lon) {
+  const x = Math.min(lon + 180, 359.9999), y = lat + 90, c = (n, zero) => String.fromCharCode(zero.charCodeAt(0) + Math.floor(n));
+  return c(x / 20, "A") + c(y / 10, "A") + c(x % 20 / 2, "0") + c(y % 10, "0") + c(x % 2 * 12, "A") + c(y % 1 * 24, "A");
+}
+function between(a, b) {                 // km along the great circle, and the bearing there from a
+  const r = Math.PI / 180, dl = (b.lon - a.lon) * r, la = a.lat * r, lb = b.lat * r;
+  const h = Math.sin((lb - la) / 2) ** 2 + Math.cos(la) * Math.cos(lb) * Math.sin(dl / 2) ** 2;
+  return {km: 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h))), deg: Math.round((Math.atan2(Math.sin(dl) * Math.cos(lb), Math.cos(la) * Math.sin(lb) - Math.sin(la) * Math.cos(lb) * Math.cos(dl)) / r + 360) % 360) % 360};
+}
+const far = km => `${Math.round(km).toLocaleString("en-US")} km, ${Math.round(km / 1.609344).toLocaleString("en-US")} miles`;
+const way = deg => `${deg}° ${["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8]}`;
+let prefixes = null;                     // {list, whole: Map of whole calls, start: Map of prefixes}, once loaded
+function loadPrefixes() {
+  if (prefixes) return;
+  prefixes = {list: []};
+  fetch("/api/prefixes").then(r => r.json()).then(({countries}) => {
+    const whole = new Map(), start = new Map();
+    const list = countries.map(([name, main, parts]) => {
+      const all = parts.map(([part, cq, itu, lat, lon, continent, calls]) => {
+        const c = {name, main, part, cq, itu, lat, lon, continent};
+        for (const p of calls.split(" ")) p[0] === "=" ? whole.set(p.slice(1), c) : start.set(p, c);
+        return c;
+      });
+      return start.get(main) || whole.get(main) || all[0];
+    });
+    prefixes = {list, whole, start}; REFS.forEach(runTools);
+  }).catch(() => { prefixes = null; });
+}
+function countryOf(call) {               // null: not known
+  const {whole, start} = prefixes; if (whole.has(call)) return whole.get(call);
+  const parts = call.split("/").filter((p, i) => p && (!i || !/^(P|M|A|QRP|\d)$/.test(p)));
+  if (!parts.length || parts.slice(1).some(p => p === "MM" || p === "AM")) return null;       // at sea or in the air
+  const from = parts.reduce((a, b) => b.length < a.length ? b : a);      // W1AW/KH6 and KH6/W1AW are in Hawaii
+  if (whole.has(from)) return whole.get(from);
+  if (/^KG4/.test(from) && from !== "KG4" && !/^KG4[A-Z]{2}$/.test(from)) return start.get("K4");      // Guantanamo has two letters after KG4
+  for (let n = from.length; n; n--) if (start.has(from.slice(0, n))) return start.get(from.slice(0, n));
+  return null;
+}
+let notes = null; const drafts = {};     // drafts: {panel: {text, version}} while they are edited there
+const loadNotes = () => fetch("/api/notes").then(r => r.json()).then(n => { notes = n; drawRefs(); }).catch(() => {});
+const TOOLS = {
+  calls: {
+    html: () => `<label>Call sign, prefix or country<input class="what" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="JA1ABC"></label>${gridInput}<div class="out"></div>`,
+    run(el) {
+      loadPrefixes(); gridShown(el);
+      const text = el.querySelector(".what").value.trim().toUpperCase(), me = place(myGrid), out = el.querySelector(".out");
+      if (!text || !prefixes || !prefixes.start) return fill(out, "");
+      const c = /^[A-Z0-9/]+$/.test(text) ? countryOf(text) : null, named = text.length > 2 ? prefixes.list.filter(p => p.name.toUpperCase().includes(text)) : [];
+      const show = c => {
+        const go = me && between(me, c);
+        return `<h3>${esc(c.name)}</h3>` + table(null, [...(c.part ? [["Part", c.part]] : []), ["Prefix", c.main], ["Continent", c.continent], ["Zones", `CQ ${c.cq}, ITU ${c.itu}`], ...(go ? [["Distance", far(go.km)], ["Bearing", way(go.deg)]] : [])]);
+      };
+      const first = !named.length || /\d/.test(text) || prefixes.start.has(text) ? c : named.length === 1 ? named[0] : null;
+      fill(out, (first ? show(first) : named.length ? "" : `<p class="none">Not known.</p>`) + (named.length > 1 ? table(["Country", "Prefix"], named.slice(0, 12).map(p => [p.name, p.main])) : "")
+        + (first && me ? `<p>To about the middle of ${first.part ? "that part" : "the country"}. A call sign can also be kept after a move.</p>` : ""));
+    }},
+  grid: {
+    html: () => `${gridInput}<label>Their grid square, or latitude and longitude<input class="what" autocomplete="off" spellcheck="false" placeholder="DM79, or 39.7, -105.0"></label><div class="out"></div>`,
+    run(el) {
+      gridShown(el);
+      const a = place(myGrid), b = place(el.querySelector(".what").value), rows = [], where = p => `${p.grid} (${p.lat.toFixed(2)}, ${p.lon.toFixed(2)})`;
+      if (a) rows.push(["You", where(a)]);
+      if (b) rows.push(["They", where(b)]);
+      if (a && b) { const go = between(a, b); rows.push(["Distance", far(go.km)], ["Bearing", way(go.deg)], ["From them", way(between(b, a).deg)]); }
+      fill(el.querySelector(".out"), rows.length ? table(null, rows) : `<p class="none">A grid square has four or six characters, such as DM79 or DM79LR.</p>`);
+    }},
+  antenna: {
+    html: b => `<label>Frequency in MHz<input class="what" inputmode="decimal" autocomplete="off" placeholder="the radio's own"></label><div class="out"></div>
+      <p>For bare wire: 468, 234 and 1005 feet divided by MHz. Insulation, height and surroundings make the right length differ, usually shorter: cut long, then trim. An end-fed half wave needs a matching transformer.</p>
+      ${table(["Band", "MHz", "½ wave, ft", "¼ wave, ft"], b.bands.map(([band, f]) => [band, f, (468 / f).toFixed(1), (234 / f).toFixed(1)])).replace("<table>", `<table class="even">`)}`,
+    run(el) {
+      const text = el.querySelector(".what").value.trim().replace(",", "."), f = text ? +text : (shown("radio:freq", last.freq_hz) || 0) / 1e6;
+      const long = ft => { const inches = Math.round(ft * 12); return `${Math.floor(inches / 12)} ft ${inches % 12} in, ${(ft * .3048).toFixed(2)} m`; };
+      fill(el.querySelector(".out"), f >= .1 && f < 3000 ? `<h3>${esc(+f.toFixed(4))} MHz</h3>` + table(null, [["Dipole, end to end", long(468 / f)], ["each side", long(234 / f)], ["End-fed half wave", long(468 / f)], ["¼ wave vertical", long(234 / f)], ["Full wave loop", long(1005 / f)]]) : `<p class="none">A frequency from 0.1 to 3000 MHz.</p>`);
+    }},
+  notes: {
+    html: (b, id) => {
+      if (drafts[id]) return `<textarea maxlength="100000" spellcheck="false" aria-label="notes"></textarea><div class="row"><button class="btn" data-note="save">SAVE</button><button class="btn" data-note="cancel">CANCEL</button></div>`;
+      if (!notes) return `<p class="none">…</p>`;
+      const line = t => /^#+ /.test(t) ? `<h3>${esc(t.replace(/^#+ /, ""))}</h3>` : `<div class="line">${esc(t).replace(/(^|[^\w.])(\d+(?:\.\d+)?)@((?:LSB|USB|AM|FM)(?:-D)?|CW-R|CW|RTTY-R|RTTY|WFM|DV)(?![\w-])/gi,
+        (m, before, mhz, mode) => `${before}<button class="go" data-mhz="${mhz}" data-mode="${mode.toUpperCase()}" title="tune to ${mhz} MHz, ${mode.toUpperCase()}">${mhz}</button>`)}</div>`;
+      return `<div class="row"><button class="btn" data-note="edit">EDIT</button></div>` + (notes.text.trim() ? notes.text.trimEnd().split("\n").map(line).join("")
+        : `<p class="none">Nothing yet: nets, repeaters, friends' call signs. A line that starts with # is a heading, and 146.520@FM becomes a frequency to tap.</p>`);
+    },
+    run(el, id) {
+      if (!notes) loadNotes();
+      const box = el.querySelector("textarea"); if (box && !box.dataset.ready) { box.dataset.ready = 1; box.value = drafts[id].text; }
+    }},
+};
+function gridShown(el) { const box = el.querySelector(".mygrid"); if (box !== document.activeElement && box.value !== myGrid) box.value = myGrid; }
+async function noteButton(id, what) {
+  if (what === "edit") { await loadNotes(); if (!notes) return toast("No answer from the server."); drafts[id] = {...notes}; drawRef(id); panelOf(id).querySelector(".tool textarea")?.focus(); return; }
+  if (what === "cancel") { delete drafts[id]; loadNotes(); return drawRef(id); }
+  const draft = drafts[id];
+  try {
+    const r = await post("/api/notes", draft), answer = await r.json();
+    if (r.status === 409) { draft.version = answer.version; return toast("The notes were changed elsewhere meanwhile. SAVE again replaces them with yours; CANCEL shows them.", 8000); }
+    if (!r.ok) return toast("Not saved: " + answer.error);
+    notes = {text: answer.text, version: answer.version}; delete drafts[id]; drawRefs();
+  } catch (e) { toast("Not saved: no server"); }
+}
+
 async function tuneRef(mhz, how) {       // the mode first: changing it can move the frequency
   if (last.freq_hz == null) return;
   if (last.funcs && last.funcs["dial-lock"]) return tuneTo(0);      // (says why not)
@@ -1220,7 +1352,8 @@ for (const id of REFS) {
   panel.querySelector(".refmore").onclick = () => { if (refDoc) moreRef(id); };
   panel.querySelector(".refbody").onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
-    const {page, mhz, mode, cw} = b.dataset, path = refPath(id);
+    const {page, mhz, mode, cw, note} = b.dataset, path = refPath(id);
+    if (note) return noteButton(id, note);
     if (page) openRef(id, [...path, path[path.length - 1].pages[page]]);
     else if (mhz) tuneRef(mhz, mode);
     else if (cw && !sending) {
@@ -1230,6 +1363,12 @@ for (const id of REFS) {
     }
   };
 }
+for (const id of REFS) panelOf(id).querySelector(".refbody").oninput = e => {
+  if (e.target.matches("textarea")) { drafts[id].text = e.target.value; return; }
+  if (!e.target.matches(".mygrid")) return runTools(id);
+  myGrid = e.target.value; REFS.forEach(runTools);
+  try { localStorage.setItem("rig-grid", myGrid); } catch (err) { /* not remembered, then */ }
+};
 const loadRef = () => fetch("/api/reference").then(r => r.json()).then(doc => { refDoc = doc; drawRefs(); }).catch(() => {});
 
 // ---- presets ----
@@ -1310,6 +1449,7 @@ function render(s) {
   last = s; drawTabs();
   const hz = shown("radio:freq", s.freq_hz); showFreq(hz); $("band").textContent = band(hz);
   if (band(hz) !== refBand) { refBand = band(hz); drawRefs(); }
+  if (hz !== refHz) { refHz = hz; REFS.forEach(runTools); }
   $("mode").textContent = s.mode; $("fil").textContent = "FIL" + s.filter;
   $("f-data").classList.toggle("off", !s.data); $("f-split").classList.toggle("off", !s.split);
   $("f-sql").classList.toggle("off", !s.sql_open); $("f-ovf").classList.toggle("off", !s.ovf); $("f-ovf").classList.toggle("warn", !!s.ovf);

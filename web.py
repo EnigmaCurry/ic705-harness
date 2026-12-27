@@ -436,6 +436,31 @@ def no_tx_process(client, server):
     return False
 
 
+NOTES_LOCK = threading.Lock()
+
+
+def read_notes():
+    """The Notes page of the reference: notes.txt in the recordings folder."""
+    path = copylog.folder() / "notes.txt"
+    try:
+        return {"text": path.read_text(encoding="utf-8", errors="replace"), "version": str(path.stat().st_mtime_ns)}
+    except OSError:
+        return {"text": "", "version": "0"}
+
+
+def write_notes(text, version):
+    """Replace the notes, if they are still the ones that were edited. Returns the HTTP status and the answer."""
+    with NOTES_LOCK:
+        now = read_notes()["version"]
+        if version != now:
+            return 409, {"error": "the notes were changed elsewhere", "version": now}
+        try:
+            copylog.replace(copylog.folder() / "notes.txt", text)
+        except OSError as e:
+            return 500, {"error": f"could not write the notes: {e.strerror}"}
+        return 200, {"ok": True, **read_notes()}
+
+
 class Handler(BaseHTTPRequestHandler):
     rig = None
 
@@ -476,6 +501,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, self.rig.channels)
         if self.path == "/api/reference":
             return self.send(200, (HERE / "reference.json").read_bytes())
+        if self.path == "/api/prefixes":
+            return self.send(200, (HERE / "prefixes.json").read_bytes())
+        if self.path == "/api/notes":
+            return self.send(200, read_notes())
         if self.path == "/api/copy":
             return self.send(200, copylog.read(100))
         if self.path == "/api/state":
@@ -512,6 +541,11 @@ class Handler(BaseHTTPRequestHandler):
             on = bool(body.get("on"))
             self.rig.jobs.put(lambda: self.rig.set_scope(on))
             return self.send(200, {"ok": True})
+        if self.path == "/api/notes":
+            text, version = (body.get(k) if isinstance(body, dict) else None for k in ("text", "version"))
+            if not isinstance(text, str) or len(text) > 100_000:
+                return self.send(400, {"error": "not a text, or too long"})
+            return self.send(*write_notes(text, version))
         if self.path == "/api/set":
             kind, name, value = (body.get(k) if isinstance(body, dict) else None for k in ("kind", "name", "value"))
             allowed = None

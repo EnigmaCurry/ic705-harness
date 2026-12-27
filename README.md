@@ -212,15 +212,32 @@ starts an answer to it (`W1AW DE N0CALL`) in the box for sending, and sends
 nothing. The panel says why when nothing is being copied.
 
 **REFERENCE** has the US band plan (who may use what, and what for), calling
-frequencies, Morse code, a CW phrasebook, RST, the phonetic alphabet and Q
-codes. The ↑ button goes back up, and the band the radio is on is marked in
+frequencies, Morse code, a CW phrasebook, RST, the phonetic alphabet, Q
+codes, what to send in contests and from parks and summits, and amateur
+satellites. The ↑ button goes back up, and the band the radio is on is marked in
 the band plan. An underlined frequency tunes there when tapped, and sets the
 mode (for FT8 and the like, USB with data on). A phrase is added to the box
 for sending CW, with your call sign filled in, where the page may transmit;
 nothing is sent. **+** opens another reference panel, up to four, each on a
 page of its own; × closes it. The text is in `reference.json`: change it to
-suit you. The band plan follows the FCC's rules and the ARRL's band plan as of
+suit you. Satellites change often; the list is from December 2026. The band
+plan follows the FCC's rules and the ARRL's band plan as of
 December 2026; the rules themselves have the last word.
+
+Some of its pages work something out:
+
+- **Notes** are your own: nets, repeaters, friends. EDIT, then SAVE. A line that
+  starts with `#` is a heading, and `146.520@FM` becomes a frequency to tap.
+  They are in `recordings/notes.txt`, so every browser sees the same ones; if
+  they were changed elsewhere while you were editing, SAVE says so first.
+- **Call sign prefixes** finds the country of a call sign (or a country by
+  name), its zones, and the distance and bearing from your grid square. The
+  list, `prefixes.json`, is from Jim Reisert AD1C's
+  [country files](https://www.country-files.com), under the license in it.
+- **Grid squares** gives the distance and bearing between two, and turns
+  latitude and longitude into a grid square. Yours is kept in the browser and
+  sent nowhere.
+- **Antenna lengths** are for the frequency the radio is on, or one you type.
 
 ![Three reference panels](rig-reference.png)
 

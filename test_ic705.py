@@ -955,6 +955,7 @@ class WebPage(unittest.TestCase):
             for p in pages:
                 check(p, [*where, p["title"]])
             for b in blocks:
+                self.assertIn(b.get("tool"), (None, "calls", "grid", "antenna", "notes"))
                 for row in b.get("rows", []):
                     self.assertEqual(len(row), len(b.get("columns", row)), row)
                     for mhz, _, mode in (cell.partition("@") for cell in row if "@" in cell):
@@ -971,6 +972,36 @@ class WebPage(unittest.TestCase):
         check(json.loads(body), [])
         self.assertEqual(codes, ic705.MORSE)
         self.assertGreater(phrases, 20)
+
+    def test_prefixes_are_sound(self):
+        status, body = self.get("/api/prefixes")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertIn("Permission is hereby granted", data["license"])
+        self.assertGreater(len(data["countries"]), 330)
+        for name, main, parts in data["countries"]:
+            self.assertTrue(name and main and parts)
+            for part, cq, itu, lat, lon, continent, calls in parts:
+                self.assertTrue(1 <= cq <= 40 and 1 <= itu <= 90 and abs(lat) <= 90 and abs(lon) <= 180, (name, part))
+                self.assertRegex(continent, r"^(AF|AN|AS|EU|NA|OC|SA)$")
+                self.assertRegex(calls, r"^=?[A-Z0-9/]+( =?[A-Z0-9/]+)*$")
+
+    def test_notes_are_kept_and_not_overwritten_unseen(self):
+        def save(text, version, headers={"X-Rig": "1"}):
+            status, body = self.get("/api/notes", headers, json.dumps({"text": text, "version": version}).encode())
+            return status, json.loads(body)
+        first = json.loads(self.get("/api/notes")[1])
+        self.assertEqual(first, {"text": "", "version": "0"})
+        self.assertEqual(save("x", "0", {})[0], 403)                     # not from our page
+        status, saved = save("# Nets\n146.520@FM Tuesday \u2013 8 pm", "0")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(self.get("/api/notes")[1]), {"text": "# Nets\n146.520@FM Tuesday \u2013 8 pm", "version": saved["version"]})
+        status, refused = save("from an old window", "0")
+        self.assertEqual((status, refused["version"]), (409, saved["version"]))
+        self.assertIn("Nets", json.loads(self.get("/api/notes")[1])["text"])
+        self.assertEqual(save(5, saved["version"])[0], 400)
+        self.assertEqual(save("x" * 100_001, saved["version"])[0], 400)
+        self.assertEqual(save("new", refused["version"])[0], 200)
 
     def test_page_can_be_installed_as_an_app(self):
         self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])
