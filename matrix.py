@@ -359,18 +359,20 @@ class Bridge:
             for e in copylog.read(empty=True):
                 event, shown = posted.get(e["id"], (None, None))
                 now = (e["kind"], e["text"], e["done"])
+                text = e.get("sent") or e["text"]       # (of our own sending, what was really sent)
                 if e["id"] in old or now == shown:
                     continue
-                new = self.say_copy(e["kind"], e["text"], e.get("freq"), more=not e["done"], edit=event)
+                new = self.say_copy(e["kind"], text, e.get("freq"), more=not e["done"], edit=event,
+                                    copied=e["text"] if "wrong" in e else None)
                 event = event or new                # (every edit is of the first message, not of the last edit)
                 posted[e["id"]] = (event, now)
-                if e["done"] and self.agent and e["text"].strip():
+                if e["done"] and self.agent and text.strip():
                     where = f" ({e['freq']})" if e.get("freq") else ""
                     if e["kind"] == "rx":
                         self.hint = None            # a hint answers what was last received, and nothing later
                         self.asks.put(("cw", where, e["text"]))
                     else:
-                        self.agent.note(f"Heard from our own radio ({'sent on the air' if e['kind'] == 'tx' else 'sidetone only, not transmitted'}){where}: `{e['text']}`")
+                        self.agent.note(f"Heard from our own radio ({'sent on the air' if e['kind'] == 'tx' else 'sidetone only, not transmitted'}){where}: `{text}`")
 
     def watch_decoder(self):
         """Say it when copying stops, pauses, and goes on again."""
@@ -391,10 +393,11 @@ class Bridge:
         "sidetone": ("Sidetone{where}, not transmitted", "Sidetone{where}, not transmitted"),
     }
 
-    def say_copy(self, kind, text, freq=None, more=False, edit=None):
+    def say_copy(self, kind, text, freq=None, more=False, edit=None, copied=None):
         """Copied CW, labelled so it cannot be taken for anything else said in the room, and so
         that our own sending is not taken for a station heard:
         Received CW (144.060): `CQ CQ CQ TEST`  /  Sent CW (144.060): `TEST`
+        `copied` is what the decoder made of our own sending, if that is not what was sent.
         Returns the message's id, for editing it later."""
         text = text.replace("`", "'")
         label = self.LABELS[kind][0 if more else 1].format(where=f" ({freq})" if freq else "")
@@ -407,6 +410,10 @@ class Bridge:
             plain = rich = f"A signal{' on ' + freq if freq else ''}, nothing copied."
         else:
             plain = rich = f"{label}: nothing copied."
+        if copied is not None:
+            copied = copied.replace("`", "'")
+            plain += f" (decoded as `{copied}`)" if copied else " (nothing was decoded)"
+            rich += f" (decoded as <code>{html.escape(copied)}</code>)" if copied else " (nothing was decoded)"
         print(plain, flush=True)
         try:
             return self.matrix.say(self.room, plain, False, rich, edit)

@@ -263,6 +263,8 @@
   .heard.live .text::after { content: "▌"; animation: blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   .heard .cq { color: var(--green); font-weight: 700; }
+  .heard u { color: var(--red); text-decoration-thickness: 2px; text-underline-offset: .2em; }
+  .heard small { display: block; font-size: .8rem; color: var(--dim); }
   .heard .station { color: #fff; font-weight: 700; }
   .can-tx .heard.rx .station { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
   #decoder { flex: none; color: var(--amber); margin: 0; } #decoder:empty { display: none; }
@@ -1070,10 +1072,15 @@ const CALL = /^(?:[A-Z0-9]{1,3}\/)?(?:[A-Z]{1,2}|[0-9][A-Z]|[A-Z][0-9])[0-9]{1,2
 const mine = () => $("call").textContent;
 function drawCopy() {
   const only = $("cqonly").classList.contains("on");
-  const list = copied.filter(m => !only || /\bCQ\b/.test(m.text)).reverse();
+  const list = copied.filter(m => !only || /\bCQ\b/.test(m.sent || m.text)).reverse();
   const html = list.map(m => {
     const live = !m.done && Date.now() / 1000 - m.t < 120;      // (one never finished: the decoder was stopped)
-    const words = esc(m.text).split(" ").map(w => w === "CQ" ? `<span class="cq">CQ</span>` : CALL.test(w) && w !== mine() ? `<span class="station">${w}</span>` : w).join(" ");
+    // of our own sending, what was really sent, with what the decoder missed marked, and its version below
+    let pos = 0; const wrong = new Set(m.wrong);
+    const words = (m.sent || m.text).split(" ").map(w => {
+      const inner = [...w].map((ch, i) => wrong.has(pos + i) ? `<u>${esc(ch)}</u>` : esc(ch)).join(""); pos += w.length + 1;
+      return w === "CQ" ? `<span class="cq">${inner}</span>` : CALL.test(w) && w !== mine() ? `<span class="station">${inner}</span>` : inner;
+    }).join(" ") + (m.wrong ? `<small title="what the decoder made of our own signal">${m.text ? "decoded: " + esc(m.text) : "nothing was decoded"}</small>` : "");
     const at = new Date(m.id), time = at.toTimeString().slice(0, 5), today = at.toDateString() === new Date().toDateString();
     return `<div class="heard ${esc(m.kind)}${live ? " live" : ""}"><time title="${esc(at.toLocaleString())}">${today ? "" : `${at.getMonth() + 1}/${at.getDate()} `}${time} ${esc(m.freq || "")}</time><i>${{rx: "RX", tx: "TX", sidetone: "TONE"}[m.kind] || ""}</i><span class="text">${words}</span></div>`;
   }).join("") || `<p class="none">${only && copied.length ? "No CQ in the copy yet." : "Nothing copied yet."}</p>`;

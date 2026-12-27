@@ -1670,7 +1670,9 @@ def cmd_cw(args, cfg):
     shown = " ".join(t if kind == "text" else f"[proper Roger, {hold:g} s]" for kind, t in parts)
     old_bk = r.func("break-in")
     about = {"how": "sidetone"}
-    key = None
+    sent = " ".join(t if kind == "text" else "R~" for kind, t in parts)      # for the copy log
+    key = started = None
+    complete = False
     try:
         if args.sidetone:
             # With break-in off the keyer sounds its sidetone and sends nothing.
@@ -1688,8 +1690,9 @@ def cmd_cw(args, cfg):
                 key = KeyLine(key_path)
                 if key.port.raised:
                     time.sleep(0.3)
-            copylog.sending("sidetone", seconds + 2)
+            started = copylog.sending("sidetone", seconds + 2, sent)
             key_parts(r, parts, wpm, check, key, hold)
+            complete = True
         else:
             with Transmit(r, cfg, args, seconds, cw=True, key_path=key_path) as tx:
                 about = tx.about
@@ -1702,11 +1705,12 @@ def cmd_cw(args, cfg):
                           + f", about {seconds - 2:.1f} s.")
                     time.sleep(1)
                 else:
-                    copylog.sending("tx", seconds + 2)
+                    started = copylog.sending("tx", seconds + 2, sent)
                     key_parts(r, parts, wpm, lambda: None, tx.key, hold)
+                    complete = True
     finally:
-        if copylog.sending_now():
-            copylog.sending("tx" if args.tx else "sidetone", 0)
+        if started:
+            copylog.sending("tx" if args.tx else "sidetone", 0, sent, started, complete)
         if key:
             key.close()
         if r.func("break-in") != old_bk:

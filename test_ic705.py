@@ -939,6 +939,8 @@ class WebPage(unittest.TestCase):
                 ic705.main(["cw", "E", "--tx"])
         self.assertEqual(seen, ["sidetone", "tx"])
         self.assertIsNone(copylog.sending_now())
+        self.assertTrue(copylog.last_sending()["complete"])
+        self.assertTrue(copylog.last_sending()["text"])
 
     def test_page_can_be_installed_as_an_app(self):
         self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])
@@ -1399,6 +1401,52 @@ class MatrixBridge(unittest.TestCase):
         with self.assertRaises(agent.AgentError):
             a.turn("Received CW: `T`")
         self.assertEqual([m["role"] for m in a.messages], ["user", "assistant"] * 2)    # the failed turn left nothing behind
+
+    def test_copy_is_compared_with_what_was_sent(self):
+        self.assertIsNone(copylog.misses("QRL? DE AI7XP", "QRL?DE AI7 XP"))      # spaces do not count
+        self.assertIsNone(copylog.misses("A = B +", "A <BT> B <AR>"))
+        self.assertEqual(copylog.misses("QRL? DE AI7XP", "RL? DE AI7XP"), [0])
+        self.assertEqual(copylog.misses("QRL?", ""), [0, 1, 2, 3])
+        self.assertEqual(copylog.misses("TEST", "TESTE"), [])                    # something added
+        self.assertEqual(copylog.misses("CQ DE W1AW", "CQ DE W1EW"), [8])
+
+    def test_our_own_sending_is_logged_as_it_was_sent(self):
+        d = decoder.Decoder({"settle_seconds": 0.3, "quiet_seconds": 0.3})
+        d.tuned, d.listening = lambda: "7.030", True
+        threading.Thread(target=d.writer, daemon=True).start()
+        self.addCleanup(d.stop)
+
+        def one(copy, text, how="tx", complete=True):
+            started = copylog.sending(how, 30, text)
+            d.note_sending(); d.we_send(how); d.ours_heard, d.last_signal = True, time.monotonic()
+            d.copied.put(copy)
+            time.sleep(0.4)
+            copylog.sending(how, 0, text, started, complete)
+            d.note_sending()
+            time.sleep(1.2)
+            d.note_sending()                # the file still tells of it: it is not taken for another one
+            return copylog.read()[-1]
+        e = one("RL? DE AI7XP K", "QRL? DE AI7XP K")
+        self.assertEqual([e.get(k) for k in ("kind", "text", "sent", "wrong", "done")], ["tx", "RL? DE AI7XP K", "QRL? DE AI7XP K", [0], True])
+        e = one("CQDE AI7XP", "CQ DE AI7XP", "sidetone")
+        self.assertEqual([e.get(k) for k in ("kind", "sent", "wrong")], ["sidetone", "CQ DE AI7XP", None])
+        e = one("CQ C", "CQ CQ CQ", complete=False)     # stopped: what was sent is not known
+        self.assertEqual([e.get(k) for k in ("text", "sent", "wrong")], ["CQ C", None, None])
+        d.ours = ("rx", -1e9)
+        d.last_signal = time.monotonic()
+        d.copied.put("CQ DE W1AW")
+        time.sleep(1.2)
+        e = copylog.read()[-1]
+        self.assertEqual([e.get(k) for k in ("kind", "text", "sent")], ["rx", "CQ DE W1AW", None])
+
+    def test_the_room_sees_what_was_really_sent(self):
+        self.start()
+        copylog.add(id=1, t=time.time(), kind="tx", freq="7.030", text="RL?", done=True, sent="QRL?", wrong=[0])
+        self.said(lambda s: "Sent CW (7.030): `QRL?` (decoded as `RL?`)" in s)
+        copylog.add(id=2, t=time.time(), kind="tx", freq="7.030", text="CQDE X", done=True, sent="CQ DE X")
+        self.said(lambda s: "Sent CW (7.030): `CQ DE X`" in s)
+        copylog.add(id=3, t=time.time(), kind="tx", freq="7.030", text="", done=True, sent="K", wrong=[0])
+        self.said(lambda s: "Sent CW (7.030): `K` (nothing was decoded)" in s)
 
     def test_late_copy_of_our_own_sending_is_ours(self):
         d = decoder.Decoder({"lag": 5.0, "gate_seconds": 8.0})

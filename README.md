@@ -288,7 +288,11 @@ stops or is not installed, it is tried again every 20 seconds.
   page, the Matrix bridge or a key. Copy arriving more than `lag` seconds (5)
   after our sending ended is someone else's, unless it can only be ours: no
   other signal was heard since, or none of our own copy has arrived yet (a
-  short message can take the decoder longer). Keying the radio by hand with
+  short message can take the decoder longer). Of what `ic705.py cw` sent, the
+  log shows the text that was really sent: if the copy differs, the rig page
+  marks the characters that were missed or wrong and shows the decoded text
+  below it, and the room gets "(decoded as ...)". A sending that was stopped
+  is shown as decoded. Keying the radio by hand with
   break-in off sounds the sidetone without transmitting, and that cannot be
   told from a station heard.
 - **Noise is left out.** A decoder makes letters out of band noise (lone E's,

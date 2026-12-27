@@ -55,6 +55,8 @@ class Decoder:
         self.ours = ("rx", -1e9)        # ("tx" or "sidetone", when it ended): the last sending of our own
         self.ours_heard = False         # its signal was in the audio, so there is copy of it to come
         self.ours_copied = False        # some of that copy has arrived
+        self.sendings = {}              # what `ic705.py cw` sent, not yet in a finished message: {started: {how, text, complete, seen}}
+        self.taken = 0                  # when the newest that is in a finished message started
         self.tuned_cache = (-1e9, None)
         self.last_signal = -1e9         # when the audio last had a signal in it
         self.listening = False          # the signal detector is running
@@ -186,9 +188,13 @@ class Decoder:
         event = shown = None            # the message being filled in, and the text it shows
         since = None                    # when the present signal started
 
-        def finish():
+        def finish(whole=True):
             nonlocal lines, event, shown
-            self.log(kind, "".join(lines), done=True)
+            text = "".join(lines)
+            self.log(kind, text, done=True, sent=self.really_sent(kind) if whole else None)
+            if kind != "rx" and self.sendings:
+                self.taken = max(self.sendings)
+                self.sendings.clear()
             lines, event, shown = [], None, None
 
         while not self.stopping.is_set():
@@ -221,17 +227,38 @@ class Decoder:
                 continue
             settle = self.cfg["settle_seconds"] if self.listening else self.cfg["quiet_seconds"]
             if (now - last >= settle and now - self.last_signal >= settle) or len(text) > 400:
-                finish()
+                finish(whole=len(text) <= 400)
 
-    def log(self, kind, text, done=False):
+    def note_sending(self):
+        """Take in what `ic705.py cw` tells about its sending."""
+        s, now = copylog.last_sending(), time.monotonic()
+        if not s or s["started"] <= self.taken or s["until"] < time.time() - 5:
+            return                      # nothing new
+        for started in [k for k, v in self.sendings.items() if now - v["seen"] > 60]:
+            del self.sendings[started]  # it was never heard, so no message took it
+        self.sendings[s["started"]] = {"how": s["how"], "text": s.get("text", ""), "complete": s.get("complete", False), "seen": now}
+
+    def really_sent(self, kind):
+        """The text we sent in the message being finished, or None if that is not known for certain:
+        it was keyed at the radio, or stopped before the end."""
+        sent = [v for _, v in sorted(self.sendings.items())]
+        if kind == "rx" or not sent or not all(v["how"] == kind and v["complete"] and v["text"] for v in sent):
+            return None
+        return " ".join(v["text"] for v in sent)
+
+    def log(self, kind, text, done=False, sent=None):
         """The message being copied, as it stands, to the copy log. Returns its id."""
         if self.copy_id is None:
             self.copy_id = max(int(time.time() * 1000), self.last_id + 1)
         self.last_id = this = self.copy_id
-        copylog.add(id=this, t=time.time(), kind=kind, freq=self.tuned(), text=text, done=done)
+        more = {}
+        if sent:
+            wrong = copylog.misses(sent, text)
+            more = {"sent": sent} if wrong is None else {"sent": sent, "wrong": wrong}
+        copylog.add(id=this, t=time.time(), kind=kind, freq=self.tuned(), text=text, done=done, **more)
         if done:
             self.copy_id = None
-            print(f"{kind} {self.tuned() or ''}: {text or '(a signal, nothing copied)'}", flush=True)
+            print(f"{kind} {self.tuned() or ''}: {text or '(a signal, nothing copied)'}" + (f" (sent: {sent})" if "wrong" in more else ""), flush=True)
         return this
 
     def watch_transmit(self):
@@ -241,6 +268,7 @@ class Decoder:
         import ic705
         args, cfg = argparse.Namespace(port=None), ic705.load_config()
         while not self.stopping.wait(0.7):
+            self.note_sending()
             how = copylog.sending_now()
             if how:                     # `ic705.py cw`, by hand or from the rig page: it says so, and has the radio
                 self.we_send(how)
