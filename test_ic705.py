@@ -720,7 +720,7 @@ class MatrixBridge(unittest.TestCase):
 
     def start(self, **settings):
         cfg = {**matrix.DEFAULTS, "homeserver": self.home.url, "access_token": "sekrit", "room": "!r:test",
-               "operators": ["@op:test"], "quiet_seconds": 0.3, "signal_gate": False, **settings}
+               "operators": ["@op:test"], "quiet_seconds": 0.3, "settle_seconds": 0.5, "signal_gate": False, **settings}
         self.bridge = matrix.Bridge(cfg, ic705=[sys.executable, matrix.IC705])
         threading.Thread(target=self.bridge.run, daemon=True).start()
         self.said(lambda s: any("CW bridge is up" in x for x in s))
@@ -790,7 +790,7 @@ class MatrixBridge(unittest.TestCase):
             f.write("import time\nprint('[13:33:20] > CQ CQ DE W1AW', flush=True)\ntime.sleep(0.1)\n"
                     "print('[13:33:25] > K', flush=True)\ntime.sleep(30)\n")
         self.start(decoder=f"{sys.executable} {script}")
-        self.said(lambda s: "Received CW (7.030): `CQ CQ DE W1AW K`" in s)
+        self.said(lambda s: "Received CW (7.030): `CQ CQ DE W1AWK`" in s)      # pieces are joined as they come
 
     def test_decoder_is_restarted_and_radio_power_is_reported(self):
         script = os.path.join(self.tmp.name, "decoder.py")

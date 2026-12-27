@@ -38,7 +38,8 @@ DEFAULTS = {
     "wpm": 0,               # 0: the radio's own key speed
     "decoder": "",          # command that prints the text it copies, one line at a time
     "decoder_stdin": False,  # feed the decoder the radio's audio (`ic705.py stream --wav`) on standard input
-    "quiet_seconds": 3.0,   # post copied text once the signal and the decoder have both been quiet this long
+    "quiet_seconds": 3.0,   # the signal counts as over after this long without it
+    "settle_seconds": 8.0,  # then wait this long for the decoder, which runs behind, to finish
     "radio_notices": True,  # say in the room when the radio is switched off, unplugged, or back
     "signal_gate": True,    # only post copy that came while there was a signal over the noise
     "gate_db": 6.0,         # how far over the noise counts as a signal
@@ -367,7 +368,9 @@ class Bridge:
             signal_on = (self.listening and now >= self.sent_until
                          and now - self.last_signal < self.cfg["quiet_seconds"])
             since = (since or now) if signal_on else None
-            text = " ".join(lines)
+            # The decoder prints its copy in pieces cut wherever it paused, mostly inside words, so the
+            # pieces are joined as they are. (A cut that falls between two words loses the space.)
+            text = "".join(lines)
             if self.listening and event is None and (lines or (since and now - since >= 2)):
                 event = self.say_copy("Receiving", text, more=True)       # a click or a blip does not get a message
                 shown = text
@@ -376,7 +379,8 @@ class Bridge:
                 shown = text
             if not (lines or event) or (signal_on and len(text) <= 400):
                 continue
-            if now - last >= self.cfg["quiet_seconds"] or len(text) > 400:
+            settle = self.cfg["settle_seconds"] if self.listening else self.cfg["quiet_seconds"]
+            if (now - last >= settle and now - self.last_signal >= settle) or len(text) > 400:
                 self.say_copy("Received", text, edit=event)
                 lines, event, shown = [], None, None
 
@@ -424,6 +428,7 @@ class Bridge:
         self.connect()
         print(f"{self.me} in {self.room}; transmit {'on' if self.transmit else 'off'}; "
               f"operators: {', '.join(self.cfg['operators']) or 'none'}", flush=True)
+        self.tuned()                    # so the first copy can say where the radio is tuned
         jobs = [self.sender, self.poster] + ([self.decoder] if self.cfg["decoder"] else [])
         if self.cfg["decoder"] and self.cfg["signal_gate"]:
             jobs.append(self.listen)

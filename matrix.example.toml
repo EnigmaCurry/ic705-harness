@@ -37,9 +37,11 @@ decoder = "code-smore receive --device pipewire --wpm 20 --tone 600 --threshold 
 # (`ic705.py stream --wav`). false: the decoder opens the audio itself.
 decoder_stdin = false
 
-# Copied text is posted once the signal has stopped and the decoder has
-# printed nothing new for this many seconds, so one transmission is one message.
+# One transmission is one message. The signal counts as over once it has been
+# gone for quiet_seconds; the message is then finished after settle_seconds,
+# which gives the decoder (it runs some seconds behind) time to print the end.
 quiet_seconds = 3.0
+settle_seconds = 8.0
 
 # A decoder makes letters out of band noise (lone E's, S's and T's). With the
 # gate on, copy is only posted if the audio had a signal over the noise when
