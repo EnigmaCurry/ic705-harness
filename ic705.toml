@@ -11,3 +11,11 @@ callsign = "AI7XP"            # fills {call} in keyer texts and presets
 max_power_pct = 10
 max_seconds = 30
 max_swr = 3.0
+
+# [cw]
+# roger_seconds = 2.0         # how long the dah of a proper Roger is held
+
+# [record]                    # for `record --active`
+# threshold_db = 6            # how far over the noise counts as a signal
+# hang = 90                   # seconds without a signal that end a file
+# pre = 5                     # seconds kept from before the signal

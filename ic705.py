@@ -985,8 +985,14 @@ class ActiveRecorder:
                  f"noise floor {self.detector.floor:.0f} dBFS")
 
 
+RECORD_DEFAULTS = {"threshold_db": 6.0, "hang": 90.0, "pre": 5.0}
+
+
 def record_active(args, cfg):
     """Listen all the time; write a file only while there is a signal."""
+    for key, default in RECORD_DEFAULTS.items():        # the command line, then [record] in ic705.toml
+        if getattr(args, key) is None:
+            setattr(args, key, float(cfg.get("record", {}).get(key, default)))
     def interrupt(*_):
         raise KeyboardInterrupt
     if threading.current_thread() is threading.main_thread():
@@ -1677,9 +1683,9 @@ def main(argv=None):
                     help="with --continuous or --active: stop when the disk has less than this free (default 5)")
     sp.add_argument("--active", action="store_true",
                     help="listen until interrupted, but write a file in directory PATH only while there is a signal")
-    sp.add_argument("--threshold-db", type=float, default=6, help="with --active: how far over the noise counts as signal (default 6)")
-    sp.add_argument("--hang", type=float, default=90, help="with --active: seconds without signal that end a file (default 90)")
-    sp.add_argument("--pre", type=float, default=5, help="with --active: seconds kept from before the signal (default 5)")
+    sp.add_argument("--threshold-db", type=float, help="with --active: how far over the noise counts as signal (default 6)")
+    sp.add_argument("--hang", type=float, help="with --active: seconds without signal that end a file (default 90)")
+    sp.add_argument("--pre", type=float, help="with --active: seconds kept from before the signal (default 5)")
     sp.add_argument("--while-on", action="store_true",
                     help="with --active: suspend while the radio is switched off or unplugged, and carry on when it is back")
     sp.add_argument("--from", dest="source", metavar="FILE.wav",

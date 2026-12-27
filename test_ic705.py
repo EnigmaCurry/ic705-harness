@@ -840,6 +840,14 @@ class MatrixBridge(unittest.TestCase):
             self.assertEqual(set(self.home.edits), {f"${first}"})       # every update edited that one message
             self.assertEqual(sum(x.startswith("Received CW") for x in self.home.said), 1)
             self.assertFalse(any("`E" in x for x in self.home.said), self.home.said)
+            # the same signal while the radio is transmitting is our own sending, and says so
+            self.fake.transmitting = True
+            open(flag, "w").close()
+            self.said(lambda s: any(x.startswith("Sending CW (7.030): `CQ DE W1AW") for x in s))
+            os.remove(flag)
+            self.said(lambda s: any(x.startswith("Sent CW (7.030): `CQ DE W1AW") for x in s))
+            self.fake.transmitting = False
+            self.assertEqual(sum(x.startswith("Received CW") for x in self.home.said), 1)
         finally:
             ic705.audio_source = real
 

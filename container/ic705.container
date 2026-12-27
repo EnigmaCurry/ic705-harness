@@ -28,9 +28,12 @@ Volume=/dev:/dev:rslave
 # The radio's sound card, through your PipeWire.
 Volume=%t/pipewire-0:/run/pipewire/pipewire-0
 Environment=XDG_RUNTIME_DIR=/run/pipewire
-# Settings (the Matrix bot's token is in here) and where recordings go.
+# Settings, from your checkout (the Matrix bot's token is in matrix.toml), and
+# where recordings go. After editing either file: systemctl --user restart ic705
 # %h is your home directory; change these if the checkout lives elsewhere.
 Volume=%h/git/vendor/enigmacurry/ic705-harness/matrix.toml:/config/matrix.toml:ro
+Volume=%h/git/vendor/enigmacurry/ic705-harness/ic705.toml:/config/ic705.toml:ro
+Environment=IC705_CONFIG=/config/ic705.toml
 Volume=%h/git/vendor/enigmacurry/ic705-harness/recordings:/recordings
 
 [Service]

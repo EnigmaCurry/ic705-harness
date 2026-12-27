@@ -167,7 +167,13 @@ A bot that joins one Matrix room and bridges it to CW:
   signal starts the bot posts ``Receiving CW (144.060) …``, fills that
   message in as the copy arrives, and when the signal stops finishes it as
   ``Received CW (144.060): `CQ CQ CQ TEST` ``: one transmission, one message,
-  labelled so it cannot be mistaken for anything else said in the room. The decoder is
+  labelled so it cannot be mistaken for anything else said in the room.
+  Our own sending is copied too (with menu 0112 on, the sidetone is in the
+  radio's audio) and is labelled as ours: ``Sent CW (144.060): `TEST` `` when
+  the bridge sent it with `!tx` or the radio reports it is transmitting, and
+  ``Sidetone (144.060), not transmitted: `TEST` `` for `!sidetone`. Keying
+  the radio by hand with break-in off sounds the sidetone without
+  transmitting, and the bridge cannot tell that from a station heard. The decoder is
   [code-smore](https://github.com/EnigmaCurry/code-smore) by default, but
   anything that prints what it copies will do.
 - **Room to radio, only on request.** `!tx TEXT` from an operator sends TEXT
@@ -251,6 +257,11 @@ service. `--local` takes the working trees as they are, uncommitted changes
 included, but never the files git ignores, so `matrix.toml`, recordings and
 build output stay out of the image. The log's first line says which revisions
 are running.
+
+`matrix.toml` and `ic705.toml` are read from your checkout, not from the
+image: edit them there and `systemctl --user restart ic705`. `ic705.toml`
+holds the call sign, the `[tx]` limits, `[cw] roger_seconds` and the
+recorder's `[record]` options.
 
 The container is given all of `/dev` rather than the radio's two device
 files, because those are made anew each time the radio is plugged in. It

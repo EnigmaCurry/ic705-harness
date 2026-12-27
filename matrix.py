@@ -158,7 +158,7 @@ class Bridge:
         self.transmit = bool(cfg["transmit"])
         self.me = self.room = None
         self.sending = None             # the running `ic705.py cw` process
-        self.sent_until = 0             # ignore the decoder until then: it hears our own sidetone
+        self.ours = (None, 0)           # ("tx" or "sidetone", until when): the signal heard is our own sending
         self.outbox = queue.Queue()     # text to key, one transmission at a time
         self.copied = queue.Queue()     # lines from the decoder
         self.procs = []
@@ -237,13 +237,11 @@ class Bridge:
             cmd = [*self.ic705, "cw", text, how]
             if self.cfg["wpm"]:
                 cmd += ["--wpm", str(self.cfg["wpm"])]
-            if how == "--tx":
-                self.sent_until = float("inf")      # do not copy our own transmission back into the room
+            self.ours = ("tx" if how == "--tx" else "sidetone", float("inf"))    # what is heard now is our own sending
             self.sending = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             out = self.sending.communicate()[0].strip()
             code, self.sending = self.sending.returncode, None
-            if how == "--tx":
-                self.sent_until = time.monotonic() + 1.5
+            self.ours = (self.ours[0], time.monotonic() + 2)
             self.say((("Sent. " if how == "--tx" else "Sounded, not transmitted. ") if code == 0 else "NOT sent. ") + out)
 
     # -- receive ----------------------------------------------------------
@@ -281,8 +279,6 @@ class Bridge:
         if feed:
             feed.stdout.close()
         for line in dec.stdout:
-            if time.monotonic() < self.sent_until:
-                continue                    # our own sending
             if self.cfg["signal_gate"] and time.monotonic() - self.last_signal > self.cfg["gate_seconds"]:
                 print(f"dropped, no signal: {clean_copy(line)}", flush=True)     # a decoder makes letters out of noise
                 continue
@@ -354,6 +350,7 @@ class Bridge:
         the signal stops ("Received CW ..."): one transmission, one message. Without it, the copy
         is posted once the decoder goes quiet."""
         lines, last = [], 0.0
+        kind = "rx"                     # whose signal this message is: "rx", or our own "tx" or "sidetone"
         event = shown = None            # the message being filled in, and the text it shows
         since = None                    # when the present signal started
         while not self.stopping.is_set():
@@ -365,43 +362,76 @@ class Bridge:
             except queue.Empty:
                 pass
             now = time.monotonic()
-            signal_on = (self.listening and now >= self.sent_until
-                         and now - self.last_signal < self.cfg["quiet_seconds"])
+            signal_on = self.listening and now - self.last_signal < self.cfg["quiet_seconds"]
+            if (signal_on or lines) and now < self.ours[1]:
+                kind = self.ours[0]             # ours stays ours: a message does not go back to "received"
             since = (since or now) if signal_on else None
             # The decoder prints its copy in pieces cut wherever it paused, mostly inside words, so the
             # pieces are joined as they are. (A cut that falls between two words loses the space.)
             text = "".join(lines)
             if self.listening and event is None and (lines or (since and now - since >= 2)):
-                event = self.say_copy("Receiving", text, more=True)       # a click or a blip does not get a message
-                shown = text
-            elif event and text != shown:
-                self.say_copy("Receiving", text, more=True, edit=event)
-                shown = text
+                event = self.say_copy(kind, text, more=True)       # a click or a blip does not get a message
+                shown = (kind, text)
+            elif event and (kind, text) != shown:
+                self.say_copy(kind, text, more=True, edit=event)
+                shown = (kind, text)
             if not (lines or event) or (signal_on and len(text) <= 400):
                 continue
             settle = self.cfg["settle_seconds"] if self.listening else self.cfg["quiet_seconds"]
             if (now - last >= settle and now - self.last_signal >= settle) or len(text) > 400:
-                self.say_copy("Received", text, edit=event)
-                lines, event, shown = [], None, None
+                self.say_copy(kind, text, edit=event)
+                lines, event, shown, kind = [], None, None, "rx"
 
-    def say_copy(self, word, text, more=False, edit=None):
-        """Copied CW, labelled as such so it cannot be taken for anything else said in the room:
-        Received CW (144.060): `CQ CQ CQ TEST`. Returns the message's id, for editing it later."""
+    LABELS = {      # while it is going on, and when it is over
+        "rx": ("Receiving CW{where}", "Received CW{where}"),
+        "tx": ("Sending CW{where}", "Sent CW{where}"),
+        "sidetone": ("Sidetone{where}, not transmitted", "Sidetone{where}, not transmitted"),
+    }
+
+    def say_copy(self, kind, text, more=False, edit=None):
+        """Copied CW, labelled so it cannot be taken for anything else said in the room, and so
+        that our own sending is not taken for a station heard:
+        Received CW (144.060): `CQ CQ CQ TEST`  /  Sent CW (144.060): `TEST`
+        Returns the message's id, for editing it later."""
         text = text.replace("`", "'")
-        where = f" ({self.tuned()})" if self.tuned() else ""
+        label = self.LABELS[kind][0 if more else 1].format(where=f" ({self.tuned()})" if self.tuned() else "")
         if text:
-            plain = f"{word} CW{where}: `{text}`" + (" …" if more else "")
-            rich = f"{word} CW{where}: <code>{html.escape(text)}</code>" + (" …" if more else "")
+            plain = f"{label}: `{text}`" + (" …" if more else "")
+            rich = f"{label}: <code>{html.escape(text)}</code>" + (" …" if more else "")
         elif more:
-            plain = rich = f"{word} CW{where} …"
-        else:
+            plain = rich = f"{label} …"
+        elif kind == "rx":
             plain = rich = f"A signal{' on ' + self.tuned() if self.tuned() else ''}, nothing copied."
+        else:
+            plain = rich = f"{label}: nothing copied."
         print(plain, flush=True)
         try:
             return self.matrix.say(self.room, plain, False, rich, edit)
         except MatrixError as e:
             print(f"Could not post to the room: {e}", file=sys.stderr)
             return None
+
+    def watch_transmit(self):
+        """While a signal is heard, ask the radio whether it is transmitting: if it is, the signal
+        is our own (keyed at the radio, by its keyer memories, or by another program)."""
+        import civ
+        import ic705
+        args, cfg = argparse.Namespace(port=None), ic705.load_config()
+        while not self.stopping.wait(0.7):
+            if self.sending or time.monotonic() - self.last_signal > 2:
+                continue                # our own !tx is known already, and has the radio
+            path = ic705.port_path(args, cfg)
+            try:
+                port = civ.Port(path, lock_timeout=0.5)
+            except (OSError, civ.CivError, TypeError):
+                continue
+            try:
+                if civ.Radio(port, cfg.get("address", civ.RADIO_ADDR)).transmitting():
+                    self.ours = ("tx", time.monotonic() + 3)
+            except civ.CivError:
+                pass
+            finally:
+                port.close()
 
     def tuned(self):
         """Where the radio is tuned, in MHz, as "144.060"; asked at most every 15 seconds."""
@@ -431,7 +461,7 @@ class Bridge:
         self.tuned()                    # so the first copy can say where the radio is tuned
         jobs = [self.sender, self.poster] + ([self.decoder] if self.cfg["decoder"] else [])
         if self.cfg["decoder"] and self.cfg["signal_gate"]:
-            jobs.append(self.listen)
+            jobs += [self.listen, self.watch_transmit]
         if self.cfg.get("radio_notices", True):
             jobs.append(self.power)
         for job in jobs:
