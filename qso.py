@@ -49,7 +49,8 @@ PROMPT = """\
 You keep the logbook of the ham radio station {call}. You get the transcript of one contact (QSO) in Morse code \
 (CW): lines marked SENT are what {call} sent, lines marked RECEIVED are the other station. What was received was \
 copied by a machine from a noisy channel: expect missing or misplaced spaces, wrong letters and fragments, sometimes the end \
-of our own sending at the start of a received line, and read it as an experienced operator would.
+of our own sending at the start of a received line, and read it as an experienced operator would. \
+Put the letters together before you read a name, place or call sign: "QTH C LINTON , UT" is Clinton, Utah, and "AA7 XP" is AA7XP.
 
 Answer with one JSON object and nothing else, with these keys, each a string:
 "title": a short title that tells this contact from others, such as "First contact with W1AW: antennas and snow in Maine"
@@ -378,6 +379,10 @@ def understand(said, q):
         about[name] = " ".join(str(value).split())[:most] if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
     if not about["title"] or not about["summary"]:
         raise agent.AgentError("the model gave no title or summary")
+    for name in ("rst_sent", "rst_received"):       # not a frequency or a number of something
+        about[name] = about[name].upper().replace("N", "9")
+        if not re.fullmatch(r"[1-5][1-9]{1,2}", about[name]):
+            about[name] = ""
     # a call sign must have been copied or sent: a made-up one in a log is worse than none
     about["call"] = about["call"].upper()
     if about["call"] and about["call"] not in re.sub(r"\s", "", "".join(words(m) for m in q["messages"]).upper()):

@@ -1321,6 +1321,11 @@ class Contacts(unittest.TestCase):
         about = qso.understand(self.ANSWER.replace("W1AW", "K9XYZ"), q)
         self.assertEqual(about["call"], "W1AW")
 
+    def test_a_report_must_be_one(self):
+        [q] = self.keep(self.contact())
+        about = qso.understand(self.ANSWER.replace("599", '"5NN"').replace('"579"', '"60"'), q)
+        self.assertEqual((about["rst_sent"], about["rst_received"]), ("599", ""))
+
     def test_the_service_asks_again_later(self):
         for m in self.contact():
             copylog.add(**m)
