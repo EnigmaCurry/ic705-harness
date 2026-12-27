@@ -14,6 +14,9 @@
   html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--mono); }
   body { min-height: 100vh; padding: 18px;
     background: radial-gradient(1200px 600px at 50% -10%, #17202a 0%, var(--bg) 60%); }
+  /* a panel, not a page: only text worth copying can be selected */
+  body { -webkit-user-select: none; user-select: none; }
+  .preset h3, .preset p, #job, .mem span { -webkit-user-select: text; user-select: text; }
   .rack { max-width: 1280px; margin: 0 auto; display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); }
   .panel { position: relative; background: linear-gradient(180deg, var(--panel-hi), var(--panel));
     border: 1px solid var(--edge); border-radius: 10px; padding: 16px 18px;
@@ -338,7 +341,7 @@ function drawPresets(list) {
     post("/api/preset/restore", {name: b.dataset.name});
   });
 }
-let jobSeen = "";
+let jobSeen = "", keyerSeen = "";
 function showJob(job) {
   const el = $("job"); if (!job) { el.style.display = "none"; jobSeen = ""; return; }
   document.querySelectorAll(".btn").forEach(b => b.disabled = job.running);
@@ -386,7 +389,10 @@ function render(s) {
   lamp("agc", true, {1: "FAST", 2: "MID", 3: "SLOW"}[f.agc] || "");
   for (const id of ["nb", "nr", "auto-notch", "manual-notch", "comp", "vox", "monitor"]) lamp(id, f[id]);
   lamp("break-in", f["break-in"], {1: "SEMI", 2: "FULL"}[f["break-in"]] || "", "amber"); lamp("dial-lock", f["dial-lock"], "", "red");
-  if (s.keyer) $("keyer").innerHTML = s.keyer.map((t, i) => `<div class="mem"><b>M${i + 1}</b><span>${esc(t)}</span></div>`).join("");
+  if (s.keyer && JSON.stringify(s.keyer) !== keyerSeen) {      // redrawing would drop what is selected there
+    keyerSeen = JSON.stringify(s.keyer);
+    $("keyer").innerHTML = s.keyer.map((t, i) => `<div class="mem"><b>M${i + 1}</b><span>${esc(t)}</span></div>`).join("");
+  }
   scopeOn = !!(s.scope && s.scope.on);
   $("scopebtn").classList.toggle("on", scopeOn); $("scopeled").className = "led" + (scopeOn ? " on" : "");
   $("scopeoff").style.display = scopeOn ? "none" : "grid";
