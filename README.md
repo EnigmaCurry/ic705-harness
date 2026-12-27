@@ -178,13 +178,20 @@ shortened (RECEIVE to RCV, ON AIR to TX). Text too
 long for its panel (the CW copy, presets, keyer memories) gets ‹ › page
 buttons.
 
-Where every panel shows, the × in a panel's corner closes it and the others grow
-into its room. The browser remembers which are closed; SHOW ALL in the top
-strip brings them all back. Drag the space between panels to resize them
-(double-click it for the usual sizes), and drag a panel by the bar at its top
-centre onto another to swap the two. RESET undoes sizes and places. Upright,
-ordinary and ultrawide windows each remember their own. Small windows are not
-affected: the tabs still reach every panel.
+Where every panel shows, they can be arranged:
+
+- **×** in a panel's corner closes it, and the others grow into its room.
+- **The space between panels** resizes them when dragged. Double-click it to
+  make both sides equal.
+- **The bar at a panel's top centre** moves it: drag it to the edge of another
+  panel to split that one, to its middle to swap the two, or to the outer edge
+  of them all for a strip along that side.
+- **RESET**, in the top strip once something was changed, shows every panel
+  again, in its usual place and size.
+
+The browser remembers it. Upright, ordinary and ultrawide windows each have
+their own arrangement; which panels are closed is the same in all. Small windows
+are not affected: the tabs still reach every panel.
 
 MOBILE in the top strip (where every panel shows, and not on a phone or tablet)
 puts the page in a frame the size of a phone, to see and use the small layout
