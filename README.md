@@ -178,6 +178,11 @@ shortened (RECEIVE to RCV, ON AIR to TX). Text too
 long for its panel (the CW copy, presets, keyer memories) gets ‹ › page
 buttons.
 
+Where every panel shows, the × in a panel's corner closes it and the others grow
+into its room. The browser remembers which are closed; SHOW ALL in the top
+strip brings them all back. Small windows are not affected: the tabs still
+reach every panel.
+
 MOBILE in the top strip (where every panel shows, and not on a phone or tablet)
 puts the page in a frame the size of a phone, to see and use the small layout
 on a big screen. Drag a corner

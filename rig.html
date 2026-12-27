@@ -55,6 +55,7 @@
          (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1) {
     .rack { --gap: .8rem; }
     body .rack .deck { display: flex; }        /* whatever tab was chosen */
+    .rack .panel.closed { display: none; }     /* (layOut gives its room to the others) */
     .badge.off { display: revert !important; }
     .scope { grid-area: scope; } .meter { grid-area: meter; } .knobs { grid-area: knobs; }
     .lamps { grid-area: lamps; } .presets { grid-area: presets; } .keyer { grid-area: keyer; } .copy { grid-area: copy; }
@@ -91,6 +92,12 @@
   .panel::before, .panel::after { content: ""; display: none; position: absolute; top: .4rem; width: .45rem; height: .45rem; border-radius: 50%;
     background: radial-gradient(circle at 35% 35%, #7a858f, #23292e 70%); box-shadow: 0 0 0 1px #0b0d0f; }
   .panel::before { left: .4rem; } .panel::after { right: .4rem; }
+  .close { position: absolute; z-index: 2; top: 0; right: 0; width: 1.1rem; height: 1rem; padding: 0; font: inherit; font-size: 1.15rem; line-height: .9;
+    color: #8b99a5; background: none; border: 0; cursor: pointer; }     /* in the corner where the top strip has its screw */
+  .close::before { content: ""; position: absolute; inset: 0 0 -.3rem -.3rem; }      /* easier to hit than it looks */
+  .close:hover, .close:focus-visible { color: var(--amber); outline: none; }
+  .rack .panel:not(.top)::after { display: none !important; }
+  #showall[hidden] { display: none !important; }
   .deck { display: flex; flex-direction: column; gap: .5rem; }
   .fill { flex: 1 1 0; min-height: 0; }
   .label { font-size: .75rem; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
@@ -136,7 +143,10 @@
     .call { font-size: 1.3rem; } .onair { letter-spacing: .08em; padding-inline: .6rem; }
     #linkled.on:not(.amber):not(.red) + #link { position: absolute; clip-path: inset(50%); } }      /* the green lamp says ONLINE (a screen reader still does) */
 
-  .top.tight .stat:has(#rclock) { display: none; }
+  /* what the top strip does without, in this order, until the rest fits (fitOnair) */
+  .top.no-date #rdate, .top.no-model .model, .top.no-supply .stat:has(#supply), .top.no-utc .stat:has(#utc),
+  .top.no-clock .stat:has(#rclock) { display: none !important; }
+  .top .switch { white-space: nowrap; }
 
   /* main display */
   .rack .main { display: flex; }
@@ -329,6 +339,7 @@
     <div class="stat full"><span class="label">Supply</span><b id="supply">—</b></div>
     <div class="stat full"><span class="label">UTC</span><b id="utc">—</b></div>
     <div class="stat"><span class="label">Radio clock</span><b><span class="full" id="rdate"></span><span id="rclock">—</span></b></div>
+    <button class="switch full" id="showall" title="bring back the panels that were closed" hidden>SHOW ALL</button>
     <button class="switch full" id="tomobile" title="show the page at the size of a phone; drag the corners to resize it">MOBILE</button>
     <button class="onair" id="onair">STANDBY</button>
   </section>
@@ -718,6 +729,69 @@ function showTab(id) {
   chosenTab = id; drawTabs();
   try { localStorage.setItem("rig-tab", id); } catch (e) { /* not remembered, then */ }
 }
+
+// ---- closing panels (in the arrangements that show them all) ----
+// With nothing closed the style sheet arranges them. Otherwise the same arrangement is worked out
+// here without the closed ones, and what is left shares their room: across() and down() are
+// a row and a column of [share, panel or group].
+const across = (...of) => ({down: false, of}), down = (...of) => ({down: true, of});
+const LAYOUTS = [       // [the condition, as in the style sheet; the arrangement]: the first that holds
+  ["(min-width: 1800px) and (min-height: 600px) and (min-aspect-ratio: 23/10)", down(
+    [2.2, across([3.2, down([1, "main"], [1, "meter"])], [5.2, "scope"], [3, down([1, "copy"], [1, "keyer"])])],
+    [.8, across([5.8, "knobs"], [2.6, "lamps"], [3, "presets"])])],
+  ["(min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 1/1)", across(
+    [8.2, down([1.25, across([5, "main"], [3.2, "meter"])], [1.1, "scope"], [.95, across([5, "knobs"], [3.2, "lamps"])])],
+    [4, down([1.2, "copy"], [1.2, "keyer"], [.85, "presets"])])],
+  ["(min-width: 700px) and (min-height: 900px) and (max-aspect-ratio: 1/1)", down(
+    [1.1, across([7, "main"], [5, "meter"])], [1.2, "scope"], [1.1, "copy"], [1, across([7, "knobs"], [5, "lamps"])], [1.4, across([7, "presets"], [5, "keyer"])])],
+].map(([when, plan]) => ({when: matchMedia(when), plan}));
+const PANELS = {main: "Display", meter: "Meter", scope: "Spectrum scope", copy: "CW decoder", keyer: "Keyer memories", knobs: "Levels", lamps: "Functions", presets: "Presets"};
+let closed = [];
+const readClosed = () => { try { closed = (JSON.parse(localStorage.getItem("rig-closed")) || []).filter(id => id in PANELS); } catch (e) { closed = []; } };
+const panelOf = id => document.querySelector(".rack > .panel." + id);
+function without(plan) {                 // the plan less what is closed; null if nothing is left of it
+  if (typeof plan === "string") return closed.includes(plan) ? null : plan;
+  const of = plan.of.map(([share, part]) => [share, without(part)]).filter(([, part]) => part);
+  return of.length ? {down: plan.down, of} : null;
+}
+function layOut() {
+  const rack = document.querySelector(".rack"), use = LAYOUTS.find(l => l.when.matches), places = {};
+  for (const id in PANELS) { panelOf(id).classList.toggle("closed", closed.includes(id)); panelOf(id).style.gridArea = ""; }
+  rack.style.gridTemplate = rack.querySelector(".top").style.gridArea = "";
+  $("showall").hidden = !closed.length;
+  const plan = use && closed.length && without(use.plan);
+  if (plan) {
+    (function place(part, x, y, w, h) {  // where each goes, in fractions of the whole
+      if (typeof part === "string") { places[part] = [y, x, y + h, x + w]; return; }
+      const sum = part.of.reduce((n, [share]) => n + share, 0);
+      for (const [share, inner] of part.of) {
+        if (part.down) { place(inner, x, y, w, h * share / sum); y += h * share / sum; }
+        else { place(inner, x, y, w * share / sum, h); x += w * share / sum; }
+      }
+    })(plan, 0, 0, 1, 1);
+    const lines = (a, b) => [...new Set(Object.values(places).flatMap(p => [p[a], p[b]]).map(n => n.toFixed(4)))].sort();
+    const rows = lines(0, 2), cols = lines(1, 3), tracks = l => l.slice(1).map((n, i) => `minmax(0, ${((n - l[i]) * 100).toFixed(2)}fr)`).join(" ");
+    rack.style.gridTemplate = `auto ${tracks(rows)} / ${tracks(cols)}`;
+    rack.querySelector(".top").style.gridArea = "1 / 1 / 2 / -1";
+    for (const [id, [y0, x0, y1, x1]] of Object.entries(places))
+      panelOf(id).style.gridArea = [rows.indexOf(y0.toFixed(4)) + 2, cols.indexOf(x0.toFixed(4)) + 1, rows.indexOf(y1.toFixed(4)) + 2, cols.indexOf(x1.toFixed(4)) + 1].join(" / ");
+  }
+  turnPages();
+}
+function setClosed(ids) {
+  closed = ids; layOut(); fitOnair();
+  try { localStorage.setItem("rig-closed", JSON.stringify(ids)); } catch (e) { /* not remembered, then */ }
+}
+for (const [id, name] of Object.entries(PANELS)) {
+  const b = document.createElement("button");
+  b.className = "close full"; b.textContent = "×"; b.title = "close this panel (SHOW ALL, at the top, brings it back)"; b.setAttribute("aria-label", "close " + name);
+  b.onclick = () => setClosed([...closed, id]);
+  panelOf(id).append(b);
+}
+$("showall").onclick = () => setClosed([]);
+for (const l of LAYOUTS) l.when.addEventListener("change", layOut);
+addEventListener("storage", e => { if (e.key === "rig-closed") { readClosed(); layOut(); } });     // closed in another window, or in the mobile frame
+
 const PAGERS = [];
 function pager(panel, target) {          // target() is what the buttons page through now
   const nav = document.querySelector(panel + " .pager"), [back, text, on] = nav.children;
@@ -745,6 +819,7 @@ $("job").addEventListener("toggle", turnPages);
 addEventListener("resize", turnPages);
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => showTab(t.dataset.tab));
 let firstTab = null; try { firstTab = localStorage.getItem("rig-tab"); } catch (e) { /* the scope, then */ }
+readClosed(); layOut();
 showTab(TABS.some(([id]) => id === firstTab) ? firstTab : "scope");
 
 // ---- sending CW (only if the server allows it; it runs `ic705.py cw`, with that command's limits) ----
@@ -876,14 +951,15 @@ function drawLamps(s) {
 }
 const SHORT = {RECEIVE: "RCV", STANDBY: "STBY", SIDETONE: "TONE", "ON AIR": "TX", "■ STOP": "STOP"};
 let onairText = "STANDBY", onairFit = "";
-function fitOnair(text = onairText) {    // where the whole word would be cut off, a short one; if that is too, no clock
+function fitOnair(text = onairText) {    // where it would be cut off, the strip does without other things, then the word is shortened
   onairText = text;
-  const el = $("onair"), top = el.parentElement, now = [text, $("link").textContent, $("call").textContent, $("rclock").textContent.length, top.clientWidth].join("|");
+  const el = $("onair"), top = el.parentElement, now = [text, $("link").textContent, $("call").textContent, top.textContent.length - el.textContent.length, $("showall").hidden, top.clientWidth, innerHeight].join("|");
   if (now === onairFit) return;          // measuring costs a layout: only when something changed
   const cut = () => el.getBoundingClientRect().right > top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
-  onairFit = now; el.textContent = text; top.classList.remove("tight");
+  onairFit = now; el.textContent = text; top.classList.remove("no-date", "no-model", "no-supply", "no-utc", "no-clock");
+  for (const less of ["no-date", "no-model", "no-supply", "no-utc"]) if (cut()) top.classList.add(less);
   if (cut()) el.textContent = SHORT[text] || text;
-  if (cut()) top.classList.add("tight");
+  if (cut()) top.classList.add("no-clock");
 }
 addEventListener("resize", () => fitOnair());
 function drawClock(clock) {              // "2026-12-27 00:33", as the radio shows it; the date only where there is room
