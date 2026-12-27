@@ -16,7 +16,6 @@ never stops what the caller was doing.
 import difflib
 import json
 import os
-import re
 import time
 from pathlib import Path
 
@@ -123,30 +122,25 @@ def failure():
 
 def misses(sent, text):
     """Which characters of what was sent are not in the copy of it, as positions in `sent`;
-    None if the copy is right. Spaces do not count: the decoder loses and adds them. Nor do
-    prosigns such as <BK>: the decoder has no sign for them, and writes something else."""
+    None if the copy is right. Spaces do not count: the decoder loses and adds them. Nor does it
+    matter whether a prosign is copied as one, <BK>, or as its letters, BK."""
     plain = lambda s: s.upper().replace("<BT>", "=").replace("<AR>", "+")
-    heard = "".join(plain(text).split())
-    if re.fullmatch("".join(".{0,5}" if p.startswith("<") else re.escape(p)
-                            for p in re.findall(r"<[A-Z]+>|\S", sent.upper())), heard):
-        return None
-    skip = {i for m in re.finditer(r"<[A-Z]+>", sent) for i in range(*m.span())}
-    at = [i for i, ch in enumerate(sent) if not ch.isspace() and i not in skip]
-    a, b = [sent[i].upper() for i in at], [ch for ch in plain(text) if not ch.isspace()]
+    at = [i for i, ch in enumerate(sent) if not ch.isspace() and ch not in "<>"]
+    a, b = [sent[i].upper() for i in at], [ch for ch in plain(text) if not ch.isspace() and ch not in "<>"]
     if a == b:
         return None
     good = {m.a + k for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() for k in range(m.size)}
     return [i for n, i in enumerate(at) if n not in good]
 
 
-def sending(how, seconds, text="", started=None, complete=False):
+def sending(how, seconds, text="", started=None, complete=False, ended=None):
     """We send this text now ("tx" or "sidetone"), for at most this long; 0 seconds: we are done,
-    and `complete` says whether all of it was sent. Returns when it started, which names it."""
+    `ended` when it ended if that was not just now, and `complete` says whether all of it was sent. Returns when it started, which names it."""
     started = started or time.time()
     if not folder().is_dir():
         return started
     try:
-        replace(folder() / "sending.json", json.dumps({"how": how, "until": time.time() + seconds, "text": text,
+        replace(folder() / "sending.json", json.dumps({"how": how, "until": ended or time.time() + seconds, "text": text,
                                                        "started": started, "complete": complete}) + "\n")
     except OSError:
         pass

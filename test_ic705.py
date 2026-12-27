@@ -1571,9 +1571,9 @@ class MatrixBridge(unittest.TestCase):
         self.assertIsNone(copylog.misses("QRL? DE AI7XP", "QRL?DE AI7 XP"))      # spaces do not count
         self.assertIsNone(copylog.misses("A = B +", "A <BT> B <AR>"))
         self.assertEqual(copylog.misses("QRL? DE AI7XP", "RL? DE AI7XP"), [0])
-        self.assertIsNone(copylog.misses("UR 599 <BK>", "UR 599 ="))             # the decoder has no sign for BK
-        self.assertIsNone(copylog.misses("UR 599 <BK>", "UR 599"))
-        self.assertEqual(copylog.misses("UR 599 <BK>", "R 599 ="), [0])
+        self.assertIsNone(copylog.misses("UR 599 <BK>", "UR 599<BK>"))
+        self.assertIsNone(copylog.misses("UR 599 <BK>", "UR 599 BK"))            # a prosign or its letters
+        self.assertEqual(copylog.misses("UR 599 <BK>", "R 599 ="), [0, 8, 9])
         self.assertEqual(copylog.misses("QRL?", ""), [0, 1, 2, 3])
         self.assertEqual(copylog.misses("TEST", "TESTE"), [])                    # something added
         self.assertEqual(copylog.misses("CQ DE W1AW", "CQ DE W1EW"), [8])
@@ -1600,7 +1600,7 @@ class MatrixBridge(unittest.TestCase):
         self.assertEqual([e.get(k) for k in ("kind", "sent", "wrong")], ["sidetone", "CQ DE AI7XP", None])
         e = one("CQ C", "CQ CQ CQ", complete=False)     # stopped: what was sent is not known
         self.assertEqual([e.get(k) for k in ("text", "sent", "wrong")], ["CQ C", None, None])
-        d.ours = ("rx", -1e9)
+        d.spans[-1][1:] = [-1e8, -1e8]          # long ago
         d.last_signal = time.monotonic()
         d.copied.put("CQ DE W1AW")
         time.sleep(1.2)
@@ -1637,7 +1637,7 @@ class MatrixBridge(unittest.TestCase):
         d = decoder.Decoder({"lag": 5.0, "gate_seconds": 8.0})
         now = time.monotonic()
         d.we_send("tx")
-        ended = d.ours[1]
+        ended = d.spans[-1][2]
         self.assertEqual(d.whose(ended + 4), "tx")
         self.assertEqual(d.whose(ended + 6), "rx")          # nothing of ours was in the audio: this is a reply
         d.ours_heard, d.last_signal = True, now
@@ -1649,9 +1649,38 @@ class MatrixBridge(unittest.TestCase):
         self.assertEqual(d.whose(ended + 9), "rx")
         d.we_send("tx")                                     # more of the same sending
         self.assertTrue(d.ours_heard and d.ours_copied)
-        d.ours = ("tx", now - 60)
+        d.spans[-1][1:] = [now - 70, now - 60]
         d.we_send("tx")                                     # a new one
         self.assertFalse(d.ours_heard or d.ours_copied)
+
+    def test_copy_with_times_goes_to_whoever_was_sending(self):
+        d = decoder.Decoder({"settle_seconds": 0.5, "quiet_seconds": 0.3})
+        d.tuned = lambda: "144.060"
+        now = time.monotonic()
+        clock = time.time() - now
+        d.we_send("tx", now - 20, now - 10)                     # we sent, were answered at once, and sent again
+        d.sendings[1.0] = {"how": "tx", "text": "WHERE R U <BK>", "complete": True, "seen": now, "going": False, "over": 1}
+        copylog.sending("tx", 0, "TU <SK>", now - 5 + clock, True, now - 3 + clock)
+        d.note_sending()
+        said = [("WHERE", 19), (" ", 17), ("R U ", 16), ("<BK>", 11), (" ", 9.7), ("BK UTAH", 9.5), (" K", 6), ("TU <SK>", 4.5), ("E E", 1)]
+        for part in (said[:6], said[6:]):                       # all of it late, and two overs in one piece
+            d.copied.put(d.pieces(json.dumps({"t": 100, "committed": "", "now": 100, "tokens": [[text, 100 - ago] for text, ago in part]})))
+        threading.Thread(target=d.writer, daemon=True).start()
+        self.addCleanup(d.stop)
+        end = time.monotonic() + 8
+        while (len(copylog.read()) < 4 or not all(e["done"] for e in copylog.read())) and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual([(e["kind"], e["text"], e.get("sent"), e.get("wrong")) for e in copylog.read()],
+                         [("tx", "WHERE R U <BK>", "WHERE R U <BK>", None), ("rx", "BK UTAH K", None, None),
+                          ("tx", "TU <SK>", "TU <SK>", None), ("rx", "E E", None, None)])
+
+    def test_what_the_decoder_prints(self):
+        d = decoder.Decoder({})
+        self.assertEqual(d.pieces("[1] > CQ DE"), [("CQ DE", None)])
+        self.assertEqual(d.pieces('{"t":7.2,"committed":"CQ"}'), [("CQ", None)])        # a code-smore that gives no times
+        self.assertEqual((d.pieces('{"t":7.2,"end":true}'), d.pieces("{broken"), d.pieces("\n")), ([], [], []))
+        (text, heard), = d.pieces('{"committed":"K","now":9.0,"tokens":[["K",7.0]]}')
+        self.assertAlmostEqual(time.monotonic() - heard, 2.0, delta=0.2)
 
     def test_a_reply_is_not_added_to_what_we_sent(self):
         script = os.path.join(self.tmp.name, "decoder.py")
@@ -1661,7 +1690,7 @@ class MatrixBridge(unittest.TestCase):
                     "time.sleep(0.4)\nprint('CQ DE AI7XP', flush=True)\ntime.sleep(1.2)\n"
                     "print('AI7XP DE W1AW', flush=True)\ntime.sleep(0.3)\nprint(' K', flush=True)\ntime.sleep(60)\n")
         self.start(decoder=f"{sys.executable} {script}", decoder_lag=0.8, settle_seconds=3.0, quiet_seconds=3.0)
-        self.decoder.ours = ("tx", time.monotonic())             # our transmission has just ended
+        self.decoder.spans.append(["tx", time.monotonic() - 1, time.monotonic()])             # our transmission has just ended
         open(go, "w").close()
         self.said(lambda s: "Received CW (7.030): `AI7XP DE W1AWK`" in s)
         self.assertIn("Sent CW (7.030): `CQ DE AI7XP`", self.home.said)

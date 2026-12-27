@@ -262,6 +262,8 @@
   .heard.tx .text, .heard.sidetone .text { color: var(--dim); }
   .heard.live .text::after { content: "▌"; animation: blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
+  .heard .prosign { color: #ff7ac6; font-weight: 700; cursor: help; } .heard .prosign.one { text-decoration: overline; }     /* .one: keyed as one character */
+  .heard .qcode { color: #6fa8ff; font-weight: 700; cursor: help; }
   .heard .cq { color: var(--green); font-weight: 700; }
   .heard u { color: var(--red); text-decoration-thickness: 2px; text-underline-offset: .2em; }
   .heard small { display: block; font-size: .8rem; color: var(--dim); }
@@ -1166,17 +1168,42 @@ $("english").onclick = () => {           // (switched on again, it tries again w
   english = !english; asked.clear(); drawEnglish(); copied.forEach(m => { if (m.english_state !== "wait") delete m.english_state; }); drawCopy();
   try { localStorage.setItem("rig-english", english ? "1" : "0"); } catch (e) { /* not remembered, then */ }
 };
+// Prosigns and Q codes in the log, with what they mean from the reference (reference.json).
+const SIGNS = {K: "go ahead, anyone", R: "all received", "R~": "a proper Roger: all received, with a very long dash", CL: "closing down, going off the air"};
+const QCODES = {};
+function readCodes(doc) {
+  const walk = p => { (p.pages || []).forEach(walk); for (const b of p.blocks || []) for (const r of b.rows || []) {
+    if (b.title === "Prosigns") SIGNS[r[0]] = r[2]; else if ((b.columns || [])[0] === "Code" && /^Q[A-Z]{2}$/.test(r[0])) QCODES[r[0]] = {tell: r[1], ask: r[2]};
+  } };
+  walk(doc); copyDrawn = ""; drawCopy();
+}
+// Copy as HTML. `wrong`: the positions that the decoder missed. <BK> is the prosign keyed as one character,
+// BK its letters. AR and AS as letters are Arkansas and a word, but AR at the very end is the prosign.
+function copyHtml(text, wrong) {
+  const parts = [...text.matchAll(/<(?:AR|AS|BK|BT|HH|KN|SK)>|R~|[+=<]|\s+|[^\s+=<]+/g)];
+  return parts.map((m, n) => {
+    const t = m[0], name = t.length > 1 && t[0] === "<" ? t.slice(1, -1) : t, from = m.index + (name === t ? 0 : 1);
+    const inner = [...name].map((ch, i) => wrong.has(from + i) ? `<u>${esc(ch)}</u>` : esc(ch)).join("");
+    const mark = (kind, title) => `<span class="${kind}" title="${esc(title)}">${inner}</span>`;
+    if (name !== t) return mark("prosign one", `${name}: ${SIGNS[name] || "prosign"}`);
+    if (t === "+") return mark("prosign", "AR: end of message. Or a plus sign: they are the same in Morse.");
+    if (t === "=") return mark("prosign", "BT: new thought, pause. Or an equals sign: they are the same in Morse.");
+    if (t !== "AS" && t !== "HH" && Object.hasOwn(SIGNS, t) && (t !== "AR" || !text.slice(m.index + 2).trim())) return mark("prosign", `${t}: ${SIGNS[t]}`);
+    const q = /^(Q[A-Z]{2})([?.,]*)$/.exec(t), code = q && QCODES[q[1]];
+    if (code) {
+      const asks = code.ask && (q[2].includes("?") || (parts[n + 2] || [""])[0] === "?");
+      return mark("qcode", `${q[1]}${asks ? "?" : ""}: ${asks ? code.ask : code.tell}`);
+    }
+    return t === "CQ" ? `<span class="cq">${inner}</span>` : CALL.test(t) && t !== mine() ? `<span class="station">${inner}</span>` : inner;
+  }).join("");
+}
 function drawCopy() {
   const only = $("cqonly").classList.contains("on");
   const list = copied.filter(m => !only || /\bCQ\b/.test(m.sent || m.text)).reverse();
   const html = list.map(m => {
     const live = !m.done && Date.now() / 1000 - m.t < 120;      // (one never finished: the decoder was stopped)
     // of our own sending, what was really sent, with what the decoder missed marked, and its version below
-    let pos = 0; const wrong = new Set(m.wrong);
-    const words = (m.sent || m.text).split(" ").map(w => {
-      const inner = [...w].map((ch, i) => wrong.has(pos + i) ? `<u>${esc(ch)}</u>` : esc(ch)).join(""); pos += w.length + 1;
-      return w === "CQ" ? `<span class="cq">${inner}</span>` : CALL.test(w) && w !== mine() ? `<span class="station">${inner}</span>` : inner;
-    }).join(" ") + (m.wrong ? `<small title="what the decoder made of our own signal">${m.text ? "decoded: " + esc(m.text) : "nothing was decoded"}</small>` : "") + meaning(m);
+    const words = copyHtml(m.sent || m.text, new Set(m.wrong)) + (m.wrong ? `<small title="what the decoder made of our own signal">${m.text ? "decoded: " + esc(m.text) : "nothing was decoded"}</small>` : "") + meaning(m);
     const at = new Date(m.id), time = at.toTimeString().slice(0, 5), today = at.toDateString() === new Date().toDateString();
     return `<div class="heard ${esc(m.kind)}${live ? " live" : ""}"><time title="${esc(at.toLocaleString())}">${today ? "" : `${at.getMonth() + 1}/${at.getDate()} `}${time} ${esc(m.freq || "")}</time><i>${{rx: "RX", tx: "TX", sidetone: "TONE"}[m.kind] || ""}</i><span class="text">${words}</span></div>`;
   }).join("") || `<p class="none">${only && copied.length ? "No CQ in the copy yet." : "Nothing copied yet."}</p>`;
@@ -1408,7 +1435,7 @@ for (const id of REFS) panelOf(id).querySelector(".refbody").oninput = e => {
   myGrid = e.target.value; REFS.forEach(runTools);
   try { localStorage.setItem("rig-grid", myGrid); } catch (err) { /* not remembered, then */ }
 };
-const loadRef = () => fetch("/api/reference").then(r => r.json()).then(doc => { refDoc = doc; drawRefs(); }).catch(() => {});
+const loadRef = () => fetch("/api/reference").then(r => r.json()).then(doc => { refDoc = doc; drawRefs(); readCodes(doc); }).catch(() => {});
 
 // ---- presets ----
 let armed = null, armTimer = null, jobRunning = false;

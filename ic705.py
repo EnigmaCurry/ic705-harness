@@ -1697,7 +1697,7 @@ def cmd_cw(args, cfg):
     old_bk = r.func("break-in")
     about = {"how": "sidetone"}
     sent = " ".join(t if kind == "text" else "R~" for kind, t in parts)      # for the copy log
-    key = started = None
+    key = started = ended = None
     complete = False
     try:
         if args.sidetone:
@@ -1718,7 +1718,7 @@ def cmd_cw(args, cfg):
                     time.sleep(0.3)
             started = copylog.sending("sidetone", seconds + 2, sent)
             key_parts(r, parts, wpm, check, key, hold)
-            complete = True
+            complete, ended = True, time.time()
         else:
             with Transmit(r, cfg, args, seconds, cw=True, key_path=key_path) as tx:
                 about = tx.about
@@ -1733,12 +1733,12 @@ def cmd_cw(args, cfg):
                 else:
                     started = copylog.sending("tx", seconds + 2, sent)
                     key_parts(r, parts, wpm, lambda: None, tx.key, hold)
-                    complete = True
+                    complete, ended = True, time.time()
                     if procedure.has_call(text, call):
                         copylog.identified(now=True)
     finally:
         if started:
-            copylog.sending("tx" if args.tx else "sidetone", 0, sent, started, complete)
+            copylog.sending("tx" if args.tx else "sidetone", 0, sent, started, complete, ended)
         if key:
             key.close()
         if r.func("break-in") != old_bk:

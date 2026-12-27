@@ -10,6 +10,8 @@ each works without the other. This program only listens: it never transmits.
 Settings are in [decoder] of ic705.toml.
 """
 import argparse
+import collections
+import json
 import os
 import queue
 import re
@@ -52,20 +54,22 @@ class Decoder:
         self.ic705 = ic705 or [IC705]
         self.copied = queue.Queue()     # lines from the decoder
         self.procs = []
-        self.ours = ("rx", -1e9)        # ("tx" or "sidetone", when it ended): the last sending of our own
+        self.spans = []                 # our own sendings: ["tx" or "sidetone", when it began, when it ended]
         self.ours_heard = False         # its signal was in the audio, so there is copy of it to come
         self.ours_copied = False        # some of that copy has arrived
-        self.sendings = {}              # what `ic705.py cw` sent, not yet in a finished message: {started: {how, text, complete, seen}}
+        self.sendings = {}              # what `ic705.py cw` sent, not yet in a finished message: {started: {how, text, complete, seen, going, over}}
         self.taken = 0                  # when the newest that is in a finished message started
         self.tuned_cache = (-1e9, None)
         self.last_signal = -1e9         # when the audio last had a signal in it
+        self.signal_began = -1e9        # when that signal began: after a second without one
+        self.signals = collections.deque(maxlen=600)    # when there was one, to half a second
         self.listening = False          # the signal detector is running
         self.paused = None              # the radio's mode, while it is not CW and so nothing is copied
         self.paused_said = None         # the same, once it has lasted a moment
         self.resumed = -1e9             # when copying last started again
         self.trouble = None             # why the decoder does not run
         self.running_since = None
-        self.copy_id, self.last_id = None, 0    # the message being written, and the newest one
+        self.last_id = 0                # the newest message
         self.stopping = threading.Event()
 
     def run_ic705(self, *args, timeout=60):
@@ -98,6 +102,8 @@ class Decoder:
         program = shutil.which(cmd[0], path=env["PATH"])
         if not program:
             return f"{cmd[0]} is not installed"
+        if os.path.basename(program) == "code-smore" and "receive" in cmd and "--json" not in cmd:
+            cmd = [a for a in cmd if a != "--text"] + ["--json", "--no-preview"]       # says when each character was heard
         feed = None
         if self.cfg["stdin"]:
             feed = subprocess.Popen([*self.ic705, "stream", "--wav"], stdout=subprocess.PIPE)
@@ -107,16 +113,42 @@ class Decoder:
         if feed:
             feed.stdout.close()
         for line in dec.stdout:
-            if self.paused or time.monotonic() - self.resumed < self.cfg["lag"]:
-                continue                # not CW, or (the decoder runs behind) heard before it was CW again
-            if self.cfg["signal_gate"] and time.monotonic() - self.last_signal > self.cfg["gate_seconds"]:
-                print(f"dropped, no signal: {clean_copy(line)}", flush=True)     # a decoder makes letters out of noise
+            pieces = self.pieces(line)
+            if not pieces:
                 continue
-            self.copied.put(line)
+            heard = pieces[0][1]
+            if self.paused or (time.monotonic() - self.resumed < self.cfg["lag"] if heard is None else heard < self.resumed):
+                continue                # not CW, or (the decoder runs behind) heard before it was CW again
+            if self.cfg["signal_gate"] and not self.signal_near(heard):
+                print(f"dropped, no signal: {''.join(text for text, _ in pieces)}", flush=True)     # a decoder makes letters out of noise
+                continue
+            self.copied.put(pieces)
         code = dec.wait()
         if feed:
             feed.terminate()
         return f"the decoder stopped (exit {code})"
+
+    def pieces(self, line):
+        """What a line from the decoder copies: [(text, when it was heard, or None if it does not say)]."""
+        if not isinstance(line, str):
+            return line
+        if line.startswith("{"):
+            try:
+                said, now = json.loads(line), time.monotonic()
+                if "tokens" in said:
+                    return [(str(text), now - (said["now"] - at)) for text, at in said["tokens"]]
+                return [(said["committed"], None)] if said.get("committed") else []
+            except (ValueError, KeyError, TypeError):
+                return []
+        text = clean_copy(line)
+        return [(text, None)] if text else []
+
+    def signal_near(self, heard):
+        """Was there a signal when this was heard (or, if it does not say when, lately)?"""
+        gate = self.cfg["gate_seconds"]
+        if heard is None:
+            return time.monotonic() - self.last_signal <= gate
+        return abs(self.last_signal - heard) <= gate or any(abs(t - heard) <= gate for t in list(self.signals))
 
     def decoder(self):
         """Keep the decoder running: when it stops (the radio unplugged, a crash), start it again."""
@@ -144,8 +176,13 @@ class Decoder:
                         break
                     self.listening = True
                     if detector.feed(chunk)[0] and not self.paused:     # (paused, it still learns the noise)
-                        self.last_signal = time.monotonic()
-                        if self.last_signal < self.ours[1]:
+                        now = time.monotonic()
+                        if now - self.last_signal > 1:
+                            self.signal_began = now
+                        self.last_signal = now
+                        if not self.signals or now - self.signals[-1] >= 0.5:
+                            self.signals.append(now)
+                        if self.spans and now < self.spans[-1][2]:
                             self.ours_heard = True
             except (SystemExit, OSError):
                 pass                        # the radio's sound card is not there
@@ -157,77 +194,142 @@ class Decoder:
                     proc.stdout.close()
             self.stopping.wait(10)
 
+    # -- whose signal it is -------------------------------------------------
+    #
+    # Our own sendings are kept with when they began and ended. They cut time into overs: ours number
+    # i is 2i+1, and what others send after it 2i+2 (0 is before the first). code-smore says when each
+    # character was keyed, so its copy goes to the over it was heard in, however late it arrives. A
+    # decoder that prints only text leaves us to judge by when the copy arrives (`whose`).
+
+    def over_at(self, when):
+        """The over that something heard at this time belongs to."""
+        for i in range(len(self.spans) - 1, -1, -1):
+            _, began, ended = self.spans[i]
+            if when > ended:
+                return 2 * i + 2
+            if when >= began - 0.3:
+                return 2 * i + 1
+        return 0
+
+    def over_kind(self, over):
+        return self.spans[over // 2][0] if over % 2 else "rx"
+
+    def over_began(self, over):
+        if over % 2:
+            return self.spans[over // 2][1]
+        return self.spans[over // 2 - 1][2] if over else -1e9
+
+    def over_ended(self, over):
+        """When it ended; None if it is the latest and may go on."""
+        if over % 2:
+            return self.spans[over // 2][2]
+        return self.spans[over // 2][1] if over // 2 < len(self.spans) else None
+
     def whose(self, now):
-        """Whose signal is the copy that arrives now: "rx", or our own "tx" or "sidetone"? The decoder
+        """Whose signal is the copy that arrives now, from a decoder that does not say when it was heard:
+        "rx", or our own "tx" or "sidetone"? The decoder
         runs a few seconds behind the audio, so our own sending is still arriving for `lag` seconds
         after it ended. A short one can take longer. So, for as long as copy counts at all
         (`gate_seconds`), it is also ours while there has been no other signal since, or while none
         of ours has arrived: the decoder copies in order. Anything else was sent by someone else."""
-        how, ended = self.ours
+        if not self.spans:
+            return "rx"
+        how, _, ended = self.spans[-1]
         if now < ended + self.cfg["lag"]:
             return how
         if self.ours_heard and now < ended + self.cfg["gate_seconds"] and (self.last_signal < ended or not self.ours_copied):
             return how
         return "rx"
 
-    def we_send(self, how):
-        """The radio is sending now: "tx" or "sidetone"."""
+    def we_send(self, how, began=None, ended=None):
+        """The radio is sending now: "tx" or "sidetone". `began` and `ended` if they are known; otherwise it
+        began with the signal that is heard now, and goes on for another second unless we hear otherwise."""
         now = time.monotonic()
-        if how != self.ours[0] or now > self.ours[1] + 2:       # a new sending, not more of the last one
-            self.ours_heard = self.ours_copied = False
-        self.ours = (how, now + 1)
+        last = self.spans[-1] if self.spans else None
+        if last and last[0] == how and (now <= last[2] + 2 if began is None else began <= last[2] + 2):
+            last[2] = max(ended or now + 1, last[1])        # more of the last one
+            return
+        self.ours_heard = self.ours_copied = False
+        if began is None:
+            began = self.signal_began if now - self.last_signal < 2 else now
+        if last:
+            last[2] = min(last[2], began)
+        self.spans.append([how, began, max(ended or now + 1, began)])
 
     def writer(self):
         """Write down what the decoder copies. With the signal detector running, a message appears when a
         signal starts (kind "rx", not done), is filled in as the copy arrives, and is finished when
         the signal stops (done): one transmission, one message. Our own sending gets
-        its own message ("tx" or "sidetone"), finished when our copy is in, so that a reply that
-        follows starts a new one. Without the detector, the copy is written once the decoder goes quiet."""
-        lines, last = [], 0.0
-        kind = "rx"                     # whose signal this message is
-        event = shown = None            # the message being filled in, and the text it shows
+        its own message ("tx" or "sidetone"), and what follows it another, which can be open side by
+        side while the decoder catches up. Without the detector, the copy is written once the decoder goes quiet."""
+        messages = {}                   # over -> its message being filled in
+
+        def message(over):
+            if over not in messages:
+                messages[over] = {"id": None, "text": "", "shown": None, "last": time.monotonic()}
+            return messages[over]
+
+        def show(over, m):
+            """Put it in the log if it changed."""
+            now = (self.over_kind(over), m["text"].strip())
+            if now != m["shown"]:
+                m["id"], m["shown"] = self.log(*now, this=m["id"]), now
+
+        def finish(over, whole=True):
+            m = messages.pop(over)
+            if m["id"] is not None or m["text"].strip():
+                self.log(self.over_kind(over), m["text"].strip(), done=True, this=m["id"],
+                         sent=self.really_sent(over) if whole else None)
+            if over % 2:
+                gone = [k for k, v in self.sendings.items() if v["over"] <= over]
+                self.taken = max([self.taken, *gone])
+                for k in gone:
+                    del self.sendings[k]
+
         since = None                    # when the present signal started
-
-        def finish(whole=True):
-            nonlocal lines, event, shown
-            text = "".join(lines)
-            self.log(kind, text, done=True, sent=self.really_sent(kind) if whole else None)
-            if kind != "rx" and self.sendings:
-                self.taken = max(self.sendings)
-                self.sendings.clear()
-            lines, event, shown = [], None, None
-
         while not self.stopping.is_set():
             try:
-                piece = clean_copy(self.copied.get(timeout=0.25))
+                pieces = self.pieces(self.copied.get(timeout=0.25))
             except queue.Empty:
-                piece = ""
+                pieces = []
             now = time.monotonic()
-            whose = self.whose(now)
-            if whose != kind:
-                if lines or (event and kind != "rx"):
-                    finish()                    # what follows is someone else's: it gets its own message
-                kind = whose                    # (a message with nothing in it yet just changes its label)
-            if piece:
-                self.ours_copied = self.ours_copied or whose != "rx"
-                lines.append(piece)
-                last = now
-            signal_on = self.listening and now - self.last_signal < self.cfg["quiet_seconds"]
-            since = (since or now) if signal_on else None
-            # The decoder prints its copy in pieces cut wherever it paused, mostly inside words, so the
-            # pieces are joined as they are. (A cut that falls between two words loses the space.)
-            text = "".join(lines)
-            if self.listening and event is None and (lines or (since and now - since >= 2)):
-                event = self.log(kind, text)       # a click or a blip does not get a message
-                shown = (kind, text)
-            elif event and (kind, text) != shown:
-                self.log(kind, text)
-                shown = (kind, text)
-            if not (lines or event) or (signal_on and len(text) <= 400):
-                continue
+            for text, heard in pieces:
+                if heard is None:
+                    whose = self.whose(now)
+                    over = 2 * len(self.spans) - (whose != "rx")
+                    self.ours_copied = self.ours_copied or whose != "rx"
+                else:
+                    over = self.over_at(heard)
+                if not text.strip() and over not in messages:
+                    continue
+                for earlier in sorted(o for o in messages if o < over):
+                    finish(earlier)             # the decoder copies in order: no more of it will come
+                # The decoder prints its copy in pieces cut wherever it paused, mostly inside words, so the
+                # pieces are joined as they are. (A cut that falls between two words loses the space,
+                # if the decoder does not print it.)
+                m = message(over)
+                m["text"] += text
+                m["last"] = now
+            live = self.over_at(now)
+            heard_now = self.listening and now - self.last_signal < self.cfg["quiet_seconds"]
+            signal_on = heard_now and self.last_signal > self.over_began(live)       # (not the end of the over before)
+            since = max(since or now, self.over_began(live)) if signal_on else None
+            if signal_on and live not in messages and now - since >= 2:       # a click or a blip does not get a message
+                before = messages.get(live - 1)
+                if live % 2 and before and not before["text"] and self.signal_began >= self.over_began(live) - 1:
+                    messages[live] = messages.pop(live - 1)     # it was ours all along: just change its label
+                message(live)
             settle = self.cfg["settle_seconds"] if self.listening else self.cfg["quiet_seconds"]
-            if (now - last >= settle and now - self.last_signal >= settle) or len(text) > 400:
-                finish(whole=len(text) <= 400)
+            for over, m in sorted(messages.items()):
+                if self.listening:
+                    show(over, m)
+                if len(m["text"]) > 400:
+                    finish(over, whole=False)
+                elif over != live:              # over: only the decoder may still have some of it
+                    if now - max(m["last"], self.over_ended(over) or 0) >= settle * 1.25:
+                        finish(over)
+                elif not signal_on and now - m["last"] >= settle and now - self.last_signal >= settle:
+                    finish(over)
 
     def note_sending(self):
         """Take in what `ic705.py cw` tells about its sending."""
@@ -236,28 +338,32 @@ class Decoder:
             return                      # nothing new
         for started in [k for k, v in self.sendings.items() if now - v["seen"] > 60]:
             del self.sendings[started]  # it was never heard, so no message took it
-        self.sendings[s["started"]] = {"how": s["how"], "text": s.get("text", ""), "complete": s.get("complete", False), "seen": now}
+        known = self.sendings.get(s["started"])
+        going = s["until"] > time.time()
+        if not known or known["going"]:
+            clock = now - time.time()
+            self.we_send(s["how"], s["started"] + clock, None if going else s["until"] + clock)
+        self.sendings[s["started"]] = {"how": s["how"], "text": s.get("text", ""), "complete": s.get("complete", False), "seen": now,
+                                       "going": going, "over": known["over"] if known else 2 * len(self.spans) - 1}
 
-    def really_sent(self, kind):
+    def really_sent(self, over):
         """The text we sent in the message being finished, or None if that is not known for certain:
         it was keyed at the radio, or stopped before the end."""
-        sent = [v for _, v in sorted(self.sendings.items())]
-        if kind == "rx" or not sent or not all(v["how"] == kind and v["complete"] and v["text"] for v in sent):
+        sent = [v for _, v in sorted(self.sendings.items()) if v["over"] == over]
+        if not over % 2 or not sent or not all(v["complete"] and v["text"] for v in sent):
             return None
         return " ".join(v["text"] for v in sent)
 
-    def log(self, kind, text, done=False, sent=None):
-        """The message being copied, as it stands, to the copy log. Returns its id."""
-        if self.copy_id is None:
-            self.copy_id = max(int(time.time() * 1000), self.last_id + 1)
-        self.last_id = this = self.copy_id
+    def log(self, kind, text, done=False, sent=None, this=None):
+        """A message being copied, as it stands, to the copy log. Returns its id: `this`, or a new one."""
+        if this is None:
+            this = self.last_id = max(int(time.time() * 1000), self.last_id + 1)
         more = {}
         if sent:
             wrong = copylog.misses(sent, text)
             more = {"sent": sent} if wrong is None else {"sent": sent, "wrong": wrong}
         copylog.add(id=this, t=time.time(), kind=kind, freq=self.tuned(), text=text, done=done, **more)
         if done:
-            self.copy_id = None
             print(f"{kind} {self.tuned() or ''}: {text or '(a signal, nothing copied)'}" + (f" (sent: {sent})" if "wrong" in more else ""), flush=True)
         return this
 
@@ -269,9 +375,7 @@ class Decoder:
         args, cfg = argparse.Namespace(port=None), ic705.load_config()
         while not self.stopping.wait(0.7):
             self.note_sending()
-            how = copylog.sending_now()
-            if how:                     # `ic705.py cw`, by hand or from the rig page: it says so, and has the radio
-                self.we_send(how)
+            if copylog.sending_now():   # `ic705.py cw`, by hand or from the rig page: it says so, and has the radio
                 continue
             if time.monotonic() - self.last_signal > 2:
                 continue

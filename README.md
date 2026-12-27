@@ -188,8 +188,11 @@ approve it with `!ok`, and `!tx` gets it in the bot's reply.
   was not sent in the last 10 minutes, or the text has `SK` in it. It is only a note:
   the message is sent. `QRL?` by itself gets none.
 
-The decoder has no sign for BK, KN, SK and AS and writes something else for
-them. In the log of our own sending that does not count as an error.
+code-smore copies them both ways: `<BK>` is the prosign, `BK` the two letters. On
+the rig page both are pink, the prosign with a line over it, and Q codes are
+blue; hold the mouse over one for what it means. AR and BT are the same Morse
+as `+` and `=`, so they are shown as those, in pink too. (KN is also an open
+bracket and AS an `&`; they are shown as KN and AS.)
 
 ## The proper Roger
 
@@ -380,10 +383,11 @@ stops or is not installed, it is tried again every 20 seconds.
   finished when the signal stops.
 - **Our own sending** is copied too (with menu 0112 on, the sidetone is in the
   radio's audio) and is marked as ours, whether sent by `ic705.py cw`, the rig
-  page, the Matrix bridge or a key. Copy arriving more than `lag` seconds (5)
-  after our sending ended is someone else's, unless it can only be ours: no
-  other signal was heard since, or none of our own copy has arrived yet (a
-  short message can take the decoder longer). Of what `ic705.py cw` sent, the
+  page, the Matrix bridge or a key. code-smore says when it heard each character
+  (`decoder.py` runs it with `--json` for that), so what was heard while we sent is
+  ours and what came after is the reply, however late it is copied. A decoder
+  that prints only text is judged by when its copy arrives: more than `lag` seconds (5)
+  after our sending ended it is someone else's, unless it can only be ours. Of what `ic705.py cw` sent, the
   log shows the text that was really sent: if the copy differs, the rig page
   marks the characters that were missed or wrong and shows the decoded text
   below it, and the room gets "(decoded as ...)". A sending that was stopped
