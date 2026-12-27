@@ -50,3 +50,21 @@ settle_seconds = 8.0
 signal_gate = true
 gate_db = 6.0
 gate_seconds = 8.0
+
+# An assistant in the room, on any OpenAI-compatible chat API (agent.py).
+# Leave base_url empty for none. An operator's ordinary message is a request to
+# it: it can run shell commands in the harness's directory to read and change
+# the radio. When CW is received it offers a hint for the reply, following
+# the usual course of a contact and the Brass Knuckle Gang's proper Roger.
+# It cannot transmit: only an operator's "!tx TEXT" does.
+#
+# What it reads and runs is sent to that API. Its shell is the harness's own
+# (in the container: the container), so it can read this file.
+[agent]
+base_url = ""                 # https://api.openai.com/v1, or http://host.containers.internal:11434/v1 for one on this machine
+api_key = ""
+model = ""
+hints = true                  # offer a hint when CW is received
+shell = true                  # may run commands for an operator
+show_commands = true          # say each command in the room as it runs
+instructions = ""             # more for it to know: your name, QTH, rig, habits

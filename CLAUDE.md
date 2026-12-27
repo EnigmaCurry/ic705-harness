@@ -32,7 +32,10 @@ README.md for the commands. Python standard library only; keep it that way.
   way to transmit). `matrix.py` is the Matrix bridge: it transmits only by
   running `ic705.py cw ... --tx`, never by its own CI-V, and only for
   `operators`. Do not set `transmit = true`, or send `!tx` in its room,
-  unless the user asked for that transmission. `test_ic705.py` runs the command line against a pretend radio:
+  unless the user asked for that transmission. `agent.py` is the room's assistant on an OpenAI-compatible
+  API: it must never be given a way to transmit (its shell runs with
+  `IC705_NO_TX=1`, and copy off the air gets no shell); the operator's `!ok`
+  is what sends its hint. `test_ic705.py` runs the command line against a pretend radio:
   `python3 -m unittest`.
 - When a CI-V command is confirmed (or found wrong) on the real radio, update
   "Not yet confirmed on hardware" in README.md.

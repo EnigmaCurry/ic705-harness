@@ -44,15 +44,20 @@ DEFAULTS = {
     "signal_gate": True,    # only post copy that came while there was a signal over the noise
     "gate_db": 6.0,         # how far over the noise counts as a signal
     "gate_seconds": 8.0,    # copy counts if a signal was heard this recently (the decoder lags)
+    "hint_minutes": 10,     # how long the assistant's hint can still be sent with !ok
+    "agent": {},            # [agent]: an assistant on an OpenAI-compatible API (see agent.py)
 }
 HELP = """\
 I copy the CW the radio hears into this room. Commands:
 !tx TEXT   send TEXT as CW (operators only, and only if transmit = true in matrix.toml)
+!ok        send the assistant's latest hint as it is (operators only; same rules as !tx)
 !sidetone TEXT   sound TEXT on the radio without transmitting (operators only; works with transmit off)
 !stop      stop sending now
 !status    the radio's frequency, mode and meter
 !help      this
-Anything that does not start with one of these is left alone."""
+Anything that does not start with one of these is left alone by the bridge.
+If an assistant is set up ([agent] in matrix.toml) it answers operators, and
+offers a hint when CW has been received."""
 
 
 class MatrixError(Exception):
@@ -167,6 +172,16 @@ class Bridge:
         self.last_signal = -1e9         # when the audio last had a signal in it
         self.listening = False          # the signal detector is running
         self.stopping = threading.Event()
+        self.agent = None               # the assistant, if [agent] is filled in
+        self.asks = queue.Queue()       # for it: ("chat", who, text) and ("cw", where, text)
+        self.hint = None                # (text, when): its latest suggestion, which an operator's !ok sends
+        import agent
+        if {**agent.DEFAULTS, **cfg.get("agent", {})}["base_url"]:
+            import ic705
+            self.agent = agent.Agent(cfg["agent"], ic705.load_config().get("callsign", ""),
+                                     self.run_ic705("--help")[1], self.say)
+            if not self.agent.ready:
+                sys.exit("matrix.toml: [agent] has a base_url but no model.")
 
     # -- the room ---------------------------------------------------------
 
@@ -188,6 +203,8 @@ class Bridge:
             return
         text = text.strip()
         if not text.startswith("!"):
+            if self.agent and text and sender in self.cfg["operators"]:
+                self.asks.put(("chat", sender, text))
             return
         word, _, rest = text[1:].partition(" ")
         word, rest = word.lower(), rest.strip()
@@ -211,6 +228,25 @@ class Bridge:
                 self.say("!tx TEXT sends TEXT as CW.")
             else:
                 self.outbox.put(("--tx", rest))
+                if self.agent:
+                    self.agent.note(f"The operator sent this on the air with !tx: `{rest}`")
+        elif word == "ok":
+            # The operator approves the assistant's suggestion. It is their transmission, by the same
+            # rules as !tx, and one !ok sends one hint once.
+            hint, self.hint = self.hint, None
+            if not self.transmit:
+                self.say("NOT sent. Transmitting from this room is switched off (transmit = false in matrix.toml).")
+            elif not operator:
+                self.say(f"NOT sent. {sender} is not an operator here.")
+                self.hint = hint
+            elif not hint or time.monotonic() - hint[1] > 60 * self.cfg["hint_minutes"]:
+                self.say("NOT sent. There is no hint waiting (it is used up, out of date, or something new was received).")
+            elif "<" in hint[0] or ">" in hint[0]:
+                self.say(f"NOT sent. The hint has a blank to fill in: `{hint[0]}`. Send it yourself with !tx.")
+            else:
+                self.say(f"Sending the hint: `{hint[0]}`")
+                self.outbox.put(("--tx", hint[0]))
+                self.agent.note(f"The operator approved the hint with !ok, and it was sent on the air: `{hint[0]}`")
         elif word == "sidetone":
             if not operator:
                 self.say("Only an operator can do that.")
@@ -218,6 +254,36 @@ class Bridge:
                 self.say("!sidetone TEXT sounds TEXT on the radio without transmitting.")
             else:
                 self.outbox.put(("--sidetone", rest))
+
+    def assistant(self):
+        """Answer operators, and offer a hint when CW has been received."""
+        while not self.stopping.is_set():
+            try:
+                kind, who, text = self.asks.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                if kind == "chat":
+                    reply = self.agent.turn(f"{who} (an operator) says in the room: {text}", shell=True)
+                else:
+                    told = f"Received CW{who}: `{text}`"
+                    if not self.agent.cfg["hints"]:
+                        self.agent.note(told)
+                        continue
+                    while not self.asks.empty() and self.asks.queue[0][0] == "cw":     # only the latest needs a hint
+                        self.agent.note(told)
+                        kind, who, text = self.asks.get()
+                        told = f"Received CW{who}: `{text}`"
+                    reply = self.agent.turn(told + "\nGive the operator a hint, or say " + "NONE.", shell=False)
+            except Exception as e:      # the assistant is an extra: the bridge goes on without it
+                reply = f"The assistant could not answer: {e}" if kind == "chat" else None
+                print(f"assistant: {e}", file=sys.stderr, flush=True)
+            if reply:
+                found = re.search(r"Hint:\s*`([^`]+)`", reply)
+                self.hint = (" ".join(found.group(1).split()), time.monotonic()) if found else self.hint
+                if found and self.transmit:
+                    reply += "\n!ok sends it as it is."
+                self.say(reply)
 
     # -- transmit ---------------------------------------------------------
 
@@ -380,6 +446,13 @@ class Bridge:
             settle = self.cfg["settle_seconds"] if self.listening else self.cfg["quiet_seconds"]
             if (now - last >= settle and now - self.last_signal >= settle) or len(text) > 400:
                 self.say_copy(kind, text, edit=event)
+                if self.agent and text.strip():
+                    where = f" ({self.tuned()})" if self.tuned() else ""
+                    if kind == "rx":
+                        self.hint = None            # a hint answers what was last received, and nothing later
+                        self.asks.put(("cw", where, text))
+                    else:
+                        self.agent.note(f"Heard from our own radio ({'sent on the air' if kind == 'tx' else 'sidetone only, not transmitted'}){where}: `{text}`")
                 lines, event, shown, kind = [], None, None, "rx"
 
     LABELS = {      # while it is going on, and when it is over
@@ -464,6 +537,9 @@ class Bridge:
             jobs += [self.listen, self.watch_transmit]
         if self.cfg.get("radio_notices", True):
             jobs.append(self.power)
+        if self.agent:
+            jobs.append(self.assistant)
+            print(f"assistant: {self.agent.cfg['model']} at {self.agent.cfg['base_url']}", flush=True)
         for job in jobs:
             threading.Thread(target=job, daemon=True).start()
         self.say("CW bridge is up. " + ("Operators can send with !tx TEXT." if self.transmit else "Transmit is off.")

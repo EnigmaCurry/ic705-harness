@@ -702,6 +702,43 @@ class FakeHomeserver:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
 
 
+class FakeModel:
+    """An OpenAI-compatible chat API that answers from a script. `answers` holds, in order, either
+    text or a shell command for the bash tool (as ("bash", command))."""
+
+    def __init__(self, *answers):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.answers, self.requests = list(answers), []
+        model = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                model.requests.append((self.path, self.headers["Authorization"], body))
+                answer = model.answers.pop(0) if model.answers else "NONE"
+                if isinstance(answer, tuple):
+                    message = {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {
+                        "name": answer[0], "arguments": json.dumps({"command": answer[1]})}}]}
+                else:
+                    message = {"role": "assistant", "content": answer}
+                data = json.dumps({"choices": [{"message": message}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+
+    def settings(self, **more):
+        return {"base_url": self.url, "api_key": "k", "model": "m", **more}
+
+
 class MatrixBridge(unittest.TestCase):
     def setUp(self):
         self.fake = FakeRadio()
@@ -850,6 +887,84 @@ class MatrixBridge(unittest.TestCase):
             self.assertEqual(sum(x.startswith("Received CW") for x in self.home.said), 1)
         finally:
             ic705.audio_source = real
+
+    def test_assistant_runs_commands_for_an_operator_and_cannot_transmit(self):
+        model = FakeModel(("bash", "echo no-tx=$IC705_NO_TX; ./ic705.py cw TEST --tx 2>&1 | tail -1"), "It is on 7.030.",
+                          "should not be asked")
+        self.start(transmit=True, agent=model.settings())
+        self.home.incoming.append(("@stranger:test", "what frequency?"))        # not an operator: not for the assistant
+        self.home.incoming.append(("@op:test", "what frequency?"))
+        self.said(lambda s: "It is on 7.030." in s)
+        self.assertEqual(len(model.requests), 2)
+        path, auth, first = model.requests[0]
+        self.assertEqual((path, auth, first["model"]), ("/v1/chat/completions", "Bearer k", "m"))
+        self.assertEqual(first["tools"][0]["function"]["name"], "bash")
+        self.assertIn("YOU NEVER TRANSMIT", first["messages"][0]["content"])
+        self.assertIn("@op:test (an operator) says in the room: what frequency?", first["messages"][-1]["content"])
+        self.assertFalse(any("stranger" in m.get("content") or "" for m in first["messages"]))
+        output = model.requests[1][2]["messages"][-1]
+        self.assertEqual(output["role"], "tool")
+        self.assertIn("no-tx=1", output["content"])
+        self.assertIn("transmitting is switched off here", output["content"])
+        self.assertTrue(any(x.startswith("$ echo no-tx") for x in self.home.said))     # the room saw the command
+        self.assertEqual(self.fake.keyed, [])
+        self.assertFalse(self.fake.transmitting)
+
+    def test_assistant_hints_after_received_cw_without_a_shell(self):
+        model = FakeModel(("bash", "touch pwned"), "Hint: `W1AW DE AI7XP K`\nThey called CQ.")
+        script = os.path.join(self.tmp.name, "decoder.py")
+        with open(script, "w") as f:
+            f.write("import time\ntime.sleep(1)\nprint('CQ CQ DE W1AW K', flush=True)\ntime.sleep(60)\n")
+        self.start(decoder=f"{sys.executable} {script}", agent=model.settings())
+        self.said(lambda s: any(x.startswith("Hint: `W1AW DE AI7XP K`") for x in s))
+        for _, _, body in model.requests:
+            self.assertNotIn("tools", body)             # what came off the air never gets a shell
+        self.assertIn("Received CW (7.030): `CQ CQ DE W1AW K`", model.requests[0][2]["messages"][1]["content"])
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(matrix.IC705), "pwned")))
+        self.assertFalse(any(x.startswith("$") for x in self.home.said))
+
+    def test_ok_sends_the_hint_once_and_only_for_an_operator(self):
+        model = FakeModel("Hint: `W1AW DE AI7XP K`\nThey called CQ.", "Hint: `W1AW DE AI7XP <NAME> K`\nGive your name.")
+        self.start(transmit=True, agent=model.settings())
+        self.home.incoming.append(("@op:test", "!ok"))
+        self.said(lambda s: any("no hint waiting" in x for x in s))
+        self.home.incoming.append(("@op:test", "what do I send to W1AW?"))
+        self.said(lambda s: any(x.startswith("Hint: `W1AW DE AI7XP K`") and x.endswith("!ok sends it as it is.") for x in s))
+        self.assertEqual(self.fake.keyed, [])                   # a hint by itself sends nothing
+        self.home.incoming.append(("@stranger:test", "!ok"))
+        self.said(lambda s: any("@stranger:test is not an operator" in x for x in s))
+        self.assertEqual(self.fake.keyed, [])
+        self.home.incoming.append(("@op:test", "!ok"))
+        self.said(lambda s: any(x.startswith("Sent.") for x in s))
+        self.assertEqual("".join(self.fake.keyed), "W1AW DE AI7XP K")
+        self.home.incoming.append(("@op:test", "!ok"))          # one approval, one transmission
+        self.said(lambda s: sum("no hint waiting" in x for x in s) == 2)
+        self.home.incoming.append(("@op:test", "and then?"))
+        self.said(lambda s: any("<NAME>" in x for x in s))
+        self.home.incoming.append(("@op:test", "!ok"))
+        self.said(lambda s: any("has a blank to fill in" in x for x in s))
+        self.assertEqual("".join(self.fake.keyed), "W1AW DE AI7XP K")
+
+    def test_ok_does_nothing_with_transmit_off(self):
+        model = FakeModel("Hint: `W1AW DE AI7XP K`\nThey called CQ.")
+        self.start(transmit=False, agent=model.settings())
+        self.home.incoming.append(("@op:test", "what do I send?"))
+        self.said(lambda s: any(x.startswith("Hint: `W1AW DE AI7XP K`") for x in s))
+        self.assertFalse(any("!ok sends it" in x for x in self.home.said))
+        self.home.incoming.append(("@op:test", "!ok"))
+        self.said(lambda s: any("switched off (transmit = false" in x for x in s))
+        self.assertEqual(self.fake.keyed, [])
+
+    def test_assistant_stays_quiet_about_noise_and_survives_a_dead_server(self):
+        import agent
+        model = FakeModel("NONE")
+        a = agent.Agent(model.settings())
+        self.assertIsNone(a.turn("Received CW: `E`"))
+        model.server.shutdown()
+        model.server.server_close()
+        with self.assertRaises(agent.AgentError):
+            a.turn("Received CW: `T`")
+        self.assertEqual([m["role"] for m in a.messages], ["user", "assistant"])    # the failed turn left nothing behind
 
     def test_copy_format(self):
         self.assertEqual(matrix.clean_copy("[2026-12-26 13:33:20] > CQ DE W1AW\n"), "CQ DE W1AW")

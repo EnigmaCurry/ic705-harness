@@ -1335,6 +1335,8 @@ class Transmit:
         r, lim = self.radio, self.limits
         if not self.args.tx and not self.rehearse:
             sys.exit("This transmits. Refusing without --tx (or rehearse with --dry-run).")
+        if os.environ.get("IC705_NO_TX") and not self.rehearse:
+            sys.exit("This transmits, and transmitting is switched off here (IC705_NO_TX is set).")
         if self.seconds > lim["max_seconds"]:
             sys.exit(f"That would transmit for {self.seconds:.0f} s; the limit is "
                      f"{lim['max_seconds']} s (tx.max_seconds in ic705.toml).")

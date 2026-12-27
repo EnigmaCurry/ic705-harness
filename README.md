@@ -206,6 +206,32 @@ Setting up:
 3. Put your own Matrix ID in `operators`.
 4. Have `code-smore` on PATH for receive.
 
+### The assistant
+
+Fill in `[agent]` in `matrix.toml` (`base_url`, `api_key`, `model`) and the
+bridge gains an assistant on any OpenAI-compatible chat API (`agent.py`):
+
+- **It works the radio for you.** An operator's ordinary message in the room
+  is a request to it. It can run shell commands in the harness's directory
+  (`./ic705.py ...`), and each command is shown in the room as it runs.
+- **It gives hints.** When CW is received it suggests a reply, following the
+  usual course of a contact and the Brass Knuckle Gang's Bylaw II (it writes
+  `R R` for the proper Roger and keeps count of whether one has been sent):
+  ``Hint: `W7XYZ DE AI7XP R R UR 579 ...` `` and a line saying why. Put your
+  name, QTH and habits in `instructions` so it can fill them in.
+- **It never transmits; you approve.** `!ok` from an operator sends its
+  latest hint exactly as shown, by the same rules as `!tx` (`transmit = true`,
+  operators only). One `!ok` sends one hint once; a hint lapses when something
+  new is received, after `hint_minutes`, or if it has a `<blank>` in it.
+
+How it is kept from transmitting: its commands run with `IC705_NO_TX=1`,
+which makes `ic705.py` refuse (`raw` already refuses transmit bytes), and a
+turn started by received CW gets no shell at all, since anyone can send text
+over the air. This is a guard against mistakes, not a wall: its shell is the
+harness's own, so a determined program could unset the variable or write to
+the serial port, and it can read `matrix.toml`. Run it in the container, and
+use a model and an API you trust: what it reads and runs is sent there.
+
 A decoder makes letters out of band noise (lone E's, S's and T's), so the
 bridge gates what it posts: copy only counts if the radio's audio had a signal
 over the noise when it was heard, by the same test the recorder uses
