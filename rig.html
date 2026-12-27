@@ -133,7 +133,10 @@
   .onair.rx { color: var(--green); border-color: #1d5a3f; background: #071710; }
   @keyframes pulse { 50% { box-shadow: 0 0 44px #ff4136; } }
   @media (max-width: 699px) and (orientation: portrait) { .top { gap: .6rem; } .top .label { display: none; }
-    .call { font-size: 1.3rem; } .onair { letter-spacing: .08em; padding-inline: .6rem; } }
+    .call { font-size: 1.3rem; } .onair { letter-spacing: .08em; padding-inline: .6rem; }
+    #linkled.on:not(.amber):not(.red) + #link { position: absolute; clip-path: inset(50%); } }      /* the green lamp says ONLINE (a screen reader still does) */
+
+  .top.tight .stat:has(#utc) { display: none; }
 
   /* main display */
   .rack .main { display: flex; }
@@ -871,6 +874,18 @@ function drawLamps(s) {
   for (const id of ["nb", "nr", "auto-notch", "manual-notch", "comp", "vox", "monitor"]) lamp(id, f[id]);
   lamp("break-in", f["break-in"], {1: "SEMI", 2: "FULL"}[f["break-in"]] || "", "amber"); lamp("dial-lock", f["dial-lock"], "", "red");
 }
+const SHORT = {RECEIVE: "RCV", STANDBY: "STBY", SIDETONE: "TONE", "ON AIR": "TX", "■ STOP": "STOP"};
+let onairText = "STANDBY", onairFit = "";
+function fitOnair(text = onairText) {    // where the whole word would be cut off, a short one; if that is too, no clock
+  onairText = text;
+  const el = $("onair"), top = el.parentElement, now = [text, $("link").textContent, $("call").textContent, $("utc").textContent.length, top.clientWidth].join("|");
+  if (now === onairFit) return;          // measuring costs a layout: only when something changed
+  const cut = () => el.getBoundingClientRect().right > top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
+  onairFit = now; el.textContent = text; top.classList.remove("tight");
+  if (cut()) el.textContent = SHORT[text] || text;
+  if (cut()) top.classList.add("tight");
+}
+addEventListener("resize", () => fitOnair());
 let refusals = null;                     // the number of the last refusal seen; one from before the page was opened is old news
 const LINK = {online: ["ONLINE", "on"], busy: ["BUSY", "on amber"], off: ["RADIO OFF", ""], unplugged: ["UNPLUGGED", ""], "no permission": ["NO ACCESS", "on red"], starting: ["…", ""]};
 function render(s) {
@@ -881,7 +896,7 @@ function render(s) {
   if ($("decoder").textContent !== (s.decoder || "")) { $("decoder").textContent = s.decoder || ""; turnPages(); }
   if (s.freq_hz == null) { showFreq(null); return; }
   const onair = $("onair"); const cw = sending && s.sending.how === "tx";      // (the radio itself cannot be asked meanwhile)
-  onair.className = "onair " + (cw || online && s.tx ? "tx" : online ? "rx" : ""); onair.textContent = cw ? "■ STOP" : !online ? (sending ? "SIDETONE" : "STANDBY") : s.tx ? "ON AIR" : "RECEIVE";
+  onair.className = "onair " + (cw || online && s.tx ? "tx" : online ? "rx" : ""); fitOnair(cw ? "■ STOP" : !online ? (sending ? "SIDETONE" : "STANDBY") : s.tx ? "ON AIR" : "RECEIVE");
   if (refusals != null && s.refused && s.refused.n !== refusals) { for (const k in wanted) delete wanted[k]; toast(s.refused.text); }
   refusals = s.refused ? s.refused.n : 0;
   last = s; drawTabs();
@@ -930,9 +945,9 @@ function drawFacts() {
   turnPages();
 }
 function loadInfo() {
-  fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; facts.tx = info.tx_limits; unlock(info.transmit); drawPresets(info.presets); drawFacts(); }).catch(() => {});
+  fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; fitOnair(); facts.tx = info.tx_limits; unlock(info.transmit); drawPresets(info.presets); drawFacts(); }).catch(() => {});
 }
-setInterval(() => { $("utc").textContent = new Date().toISOString().slice(11, 19); }, 250);
+setInterval(() => { $("utc").textContent = new Date().toISOString().slice(11, 19); fitOnair(); }, 250);
 loadInfo(); showFreq(null);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});     // (only over https, or on this machine)
 let events = null, lost = false, retry = null;
@@ -942,7 +957,7 @@ function listen() {
   events.onopen = () => { if (lost) { lost = false; loadInfo(); } };       // back: what was missed, too
   events.onerror = () => {
     lost = true;
-    $("link").textContent = "NO SERVER"; $("linkled").className = "led on red"; document.body.classList.add("offline");
+    $("link").textContent = "NO SERVER"; fitOnair(); $("linkled").className = "led on red"; document.body.classList.add("offline");
     if (events.readyState === EventSource.CLOSED) retry = setTimeout(listen, 5000);     // the browser gave up: we do not
   };
 }
