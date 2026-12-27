@@ -1400,6 +1400,26 @@ class MatrixBridge(unittest.TestCase):
             a.turn("Received CW: `T`")
         self.assertEqual([m["role"] for m in a.messages], ["user", "assistant"] * 2)    # the failed turn left nothing behind
 
+    def test_late_copy_of_our_own_sending_is_ours(self):
+        d = decoder.Decoder({"lag": 5.0, "gate_seconds": 8.0})
+        now = time.monotonic()
+        d.we_send("tx")
+        ended = d.ours[1]
+        self.assertEqual(d.whose(ended + 4), "tx")
+        self.assertEqual(d.whose(ended + 6), "rx")          # nothing of ours was in the audio: this is a reply
+        d.ours_heard, d.last_signal = True, now
+        self.assertEqual(d.whose(ended + 6), "tx")          # no other signal since: it can only be ours
+        d.last_signal = ended + 3                           # someone answered
+        self.assertEqual(d.whose(ended + 6), "tx")          # but ours comes out of the decoder first
+        d.ours_copied = True
+        self.assertEqual(d.whose(ended + 6), "rx")
+        self.assertEqual(d.whose(ended + 9), "rx")
+        d.we_send("tx")                                     # more of the same sending
+        self.assertTrue(d.ours_heard and d.ours_copied)
+        d.ours = ("tx", now - 60)
+        d.we_send("tx")                                     # a new one
+        self.assertFalse(d.ours_heard or d.ours_copied)
+
     def test_a_reply_is_not_added_to_what_we_sent(self):
         script = os.path.join(self.tmp.name, "decoder.py")
         go = os.path.join(self.tmp.name, "go")

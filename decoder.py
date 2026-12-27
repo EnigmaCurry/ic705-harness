@@ -53,6 +53,8 @@ class Decoder:
         self.copied = queue.Queue()     # lines from the decoder
         self.procs = []
         self.ours = ("rx", -1e9)        # ("tx" or "sidetone", when it ended): the last sending of our own
+        self.ours_heard = False         # its signal was in the audio, so there is copy of it to come
+        self.ours_copied = False        # some of that copy has arrived
         self.tuned_cache = (-1e9, None)
         self.last_signal = -1e9         # when the audio last had a signal in it
         self.listening = False          # the signal detector is running
@@ -141,6 +143,8 @@ class Decoder:
                     self.listening = True
                     if detector.feed(chunk)[0] and not self.paused:     # (paused, it still learns the noise)
                         self.last_signal = time.monotonic()
+                        if self.last_signal < self.ours[1]:
+                            self.ours_heard = True
             except (SystemExit, OSError):
                 pass                        # the radio's sound card is not there
             finally:
@@ -153,9 +157,23 @@ class Decoder:
 
     def whose(self, now):
         """Whose signal is the copy that arrives now: "rx", or our own "tx" or "sidetone"? The decoder
-        runs a few seconds behind the audio, so our own sending is still arriving for `decoder_lag`
-        seconds after it ended; anything later was sent by someone else."""
-        return self.ours[0] if now < self.ours[1] + self.cfg["lag"] else "rx"
+        runs a few seconds behind the audio, so our own sending is still arriving for `lag` seconds
+        after it ended. A short one can take longer. So, for as long as copy counts at all
+        (`gate_seconds`), it is also ours while there has been no other signal since, or while none
+        of ours has arrived: the decoder copies in order. Anything else was sent by someone else."""
+        how, ended = self.ours
+        if now < ended + self.cfg["lag"]:
+            return how
+        if self.ours_heard and now < ended + self.cfg["gate_seconds"] and (self.last_signal < ended or not self.ours_copied):
+            return how
+        return "rx"
+
+    def we_send(self, how):
+        """The radio is sending now: "tx" or "sidetone"."""
+        now = time.monotonic()
+        if how != self.ours[0] or now > self.ours[1] + 2:       # a new sending, not more of the last one
+            self.ours_heard = self.ours_copied = False
+        self.ours = (how, now + 1)
 
     def writer(self):
         """Write down what the decoder copies. With the signal detector running, a message appears when a
@@ -185,6 +203,7 @@ class Decoder:
                     finish()                    # what follows is someone else's: it gets its own message
                 kind = whose                    # (a message with nothing in it yet just changes its label)
             if piece:
+                self.ours_copied = self.ours_copied or whose != "rx"
                 lines.append(piece)
                 last = now
             signal_on = self.listening and now - self.last_signal < self.cfg["quiet_seconds"]
@@ -224,7 +243,7 @@ class Decoder:
         while not self.stopping.wait(0.7):
             how = copylog.sending_now()
             if how:                     # `ic705.py cw`, by hand or from the rig page: it says so, and has the radio
-                self.ours = (how, time.monotonic() + 1)
+                self.we_send(how)
                 continue
             if time.monotonic() - self.last_signal > 2:
                 continue
@@ -235,7 +254,7 @@ class Decoder:
                 continue
             try:
                 if civ.Radio(port, cfg.get("address", civ.RADIO_ADDR)).transmitting():
-                    self.ours = ("tx", time.monotonic() + 1)
+                    self.we_send("tx")
             except civ.CivError:
                 pass
             finally:
