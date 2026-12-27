@@ -656,10 +656,26 @@ function bar(id, frac, text) { $("b-" + id).style.width = (100 * Math.max(0, Mat
 // ---- knobs and lamps ----
 const KNOBS = [["af", "AF"], ["rf", "RF"], ["sql", "SQL"], ["power", "PWR"], ["mic", "MIC"], ["key-speed", "KEY"], ["cw-pitch", "PITCH"],
   ["bk-delay", "BK DLY"], ["nr-level", "NR"], ["nb-level", "NB"], ["pbt-inner", "PBT 1"], ["pbt-outer", "PBT 2"], ["monitor-level", "MONI"], ["comp-level", "COMP"]];
+const LEVEL_TIPS = {
+  af: "AF gain: the volume of what you hear.",
+  rf: "RF gain: how sensitive the receiver is. Normally all the way up; turn it down when strong signals or noise are too much.",
+  sql: "Squelch: silences the receiver until a signal is stronger than this. At 0% it is always open, which is usual for CW and SSB.",
+  power: "Transmit power, as a percentage of the most the radio can give.",
+  mic: "Microphone gain: how strongly your voice drives the transmitter. Too high distorts it.",
+  "key-speed": "Key speed: how fast the radio's keyer sends CW, in words per minute.",
+  "cw-pitch": "CW pitch: the tone of a CW signal that is tuned in exactly, and of the sidetone you hear when sending.",
+  "bk-delay": "Break-in delay: with semi break-in, how long the radio waits after your last dit or dah before it goes back to receive.",
+  "nr-level": "Noise reduction: how strongly steady background noise is taken out. Too high makes signals sound hollow. Works while NR is on.",
+  "nb-level": "Noise blanker: how readily it cuts out short pulses, such as ignition or electric fence clicks. Too high distorts strong signals. Works while NB is on.",
+  "pbt-inner": "Passband tuning 1 (inner): shifts one of the receiver's two filters, to cut off interference beside the signal. 50% is centred. Moved apart from PBT 2 it narrows what gets through; moved together they shift it.",
+  "pbt-outer": "Passband tuning 2 (outer): shifts the other of the receiver's two filters, to cut off interference beside the signal. 50% is centred. Moved apart from PBT 1 it narrows what gets through; moved together they shift it.",
+  "monitor-level": "Monitor level: how loudly you hear your own voice while transmitting. Works while MONI is on.",
+  "comp-level": "Speech compressor: how much it evens out your voice, so that it sounds stronger in SSB. Too high distorts it. Works while COMP is on.",
+};
 const FIXED = "Transmit settings are locked: the server runs without --transmit.";
 const TX_LEVELS = ["power", "mic", "comp-level"], TX_FUNCS = ["comp", "vox", "break-in"];
 $("knobs").innerHTML = KNOBS.map(([id, label]) => `<div class="knob ctl${TX_LEVELS.includes(id) ? " fixed" : ""}" data-id="${id}" tabindex="0" role="slider"
-  aria-label="${label}" aria-valuemin="0" aria-valuemax="255" title="drag up or down, or use the wheel${id.startsWith("pbt") ? "; double-click to centre" : ""}"><svg viewBox="0 0 60 60">
+  aria-label="${label}" aria-valuemin="0" aria-valuemax="255" title="${LEVEL_TIPS[id]}"><svg viewBox="0 0 60 60">
   <circle cx="30" cy="30" r="26" fill="none" stroke="#0a0d0f" stroke-width="4"/>
   <path id="ka-${id}" d="" fill="none" stroke="#ffb43a" stroke-width="3" stroke-linecap="round"/>
   <circle cx="30" cy="30" r="19" fill="url(#kg)" stroke="#0b0d0f"/>
