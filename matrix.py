@@ -49,7 +49,7 @@ DEFAULTS = {
     "agent": {},            # [agent]: an assistant on an OpenAI-compatible API (see agent.py)
 }
 HELP = """\
-I copy the CW the radio hears into this room. Commands:
+I copy the CW the radio hears into this room. Commands (from operators; I do not answer anyone else):
 !tx TEXT   send TEXT as CW (operators only, and only if transmit = true in matrix.toml)
 !ok        send the assistant's latest hint as it is (operators only; same rules as !tx)
 !sidetone TEXT   sound TEXT on the radio without transmitting (operators only; works with transmit off)
@@ -215,8 +215,8 @@ class Bridge:
     def on_message(self, sender, text, mentions=()):
         """Only messages that start with one of the bridge's ! commands concern it. Everything
         else is conversation, for the people in the room and any agent listening there."""
-        if sender == self.me:
-            return
+        if sender == self.me or sender not in self.cfg["operators"]:
+            return                      # the bot answers its operators and nobody else, not even with a refusal
         text = text.strip()
         if not text.startswith("!"):
             # The assistant hears only an operator, and only when addressed: the room is for people.

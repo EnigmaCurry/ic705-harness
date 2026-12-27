@@ -796,8 +796,7 @@ class MatrixBridge(unittest.TestCase):
 
     def test_sidetone_works_with_transmit_off_and_never_transmits(self):
         self.start(transmit=False)
-        self.home.incoming.append(("@stranger:test", "!sidetone test"))
-        self.said(lambda s: any("Only an operator" in x for x in s))
+        self.home.incoming.append(("@stranger:test", "!sidetone nope"))      # not an operator: ignored
         self.home.incoming.append(("@op:test", "!sidetone test"))
         self.said(lambda s: any(x.startswith("Sounded, not transmitted.") for x in s))
         self.assertEqual("".join(self.fake.keyed), "TEST")
@@ -807,11 +806,9 @@ class MatrixBridge(unittest.TestCase):
 
     def test_only_operators_transmit_and_chat_is_left_alone(self):
         self.start(transmit=True)
-        self.home.incoming.append(("@stranger:test", "!tx cq"))
-        self.said(lambda s: any("@stranger:test is not an operator" in x for x in s))
-        self.home.incoming.append(("@stranger:test", "!stop"))
-        self.said(lambda s: any("Only an operator" in x for x in s))
         before = len(self.home.said)
+        for text in ("!tx cq", "!stop", "!help", "!status", "!ok", "!sidetone cq", "hello"):
+            self.home.incoming.append(("@stranger:test", text))                # not an operator: no answer at all
         self.home.incoming.append(("@op:test", "cq cq de test"))             # no !tx: conversation
         self.home.incoming.append(("@op:test", "!frequency 144.060"))        # some other bot's command
         self.home.incoming.append(("@op:test", "!help"))
@@ -955,8 +952,8 @@ class MatrixBridge(unittest.TestCase):
         self.home.incoming.append(("@op:test", "@bot what do I send to W1AW?"))
         self.said(lambda s: any(x.startswith("Hint: `W1AW DE AI7XP K`") and x.endswith("!ok sends it as it is.") for x in s))
         self.assertEqual(self.fake.keyed, [])                   # a hint by itself sends nothing
-        self.home.incoming.append(("@stranger:test", "!ok"))
-        self.said(lambda s: any("@stranger:test is not an operator" in x for x in s))
+        self.home.incoming.append(("@stranger:test", "!ok"))        # not an operator: ignored, and the hint is kept
+        time.sleep(1)
         self.assertEqual(self.fake.keyed, [])
         self.home.incoming.append(("@op:test", "!ok"))
         self.said(lambda s: any(x.startswith("Sent.") for x in s))

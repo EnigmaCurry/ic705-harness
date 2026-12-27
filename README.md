@@ -189,6 +189,10 @@ conversation, including with an agent that controls the radio. The bot only
 acts on its own commands: `!tx TEXT`, `!sidetone TEXT`, `!stop` (stop sending
 now), `!status` and `!help`.
 
+The bot answers only the `operators` named in `matrix.toml`. Anyone else in
+the room is ignored entirely: no commands (not even `!help`), no refusals,
+no assistant.
+
 `!sidetone TEXT` (operators only) sounds TEXT on the radio without
 transmitting, by `ic705.py cw TEXT --sidetone`. It works whatever `transmit`
 is set to, and with menu 0112 on the bridge copies it back into the room, so

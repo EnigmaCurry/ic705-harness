@@ -11,7 +11,8 @@ access_token = ""
 # Encryption must be off in this room. Invite the bot; it joins when started.
 room = ""
 
-# Matrix IDs that may transmit. An operator sends CW by typing "!tx TEXT" in
+# The bot's operators. It answers nobody else in the room: not their commands
+# (not even !help), not with a refusal. They are also the Matrix IDs that may transmit. An operator sends CW by typing "!tx TEXT" in
 # the room; it goes on the air under the station's call sign. Nothing else
 # typed in the room is ever sent.
 operators = ["@you:example.org"]
