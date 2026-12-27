@@ -654,6 +654,31 @@ class ActiveRecording(unittest.TestCase):
         self.assertEqual(files, {})
 
 
+class ToneGate(unittest.TestCase):
+    """The decoder's gate: static is not a signal, however loud."""
+
+    def test_static_is_not_a_signal_and_weak_cw_is(self):
+        import array
+        import math
+        import random
+        rnd = random.Random(3)
+
+        def block(noise, tone=0, pitch=600):
+            return array.array("h", [int(rnd.gauss(0, noise) + tone * math.sin(i * 2 * math.pi * pitch / 48000))
+                                     for i in range(ic705.BLOCK)]).tobytes()
+
+        def heard(blocks, tone):
+            detector = ic705.SignalDetector(6.0, tone)
+            for _ in range(40):
+                detector.feed(block(30))
+            return any([detector.feed(b)[0] for b in blocks])
+        static = [block(300) for _ in range(10)]
+        self.assertTrue(heard(static, 0))               # loud enough for the recorder
+        self.assertFalse(heard(static, 0.5))
+        for pitch in (350, 600, 890):
+            self.assertTrue(heard([block(30, 100, pitch) for _ in range(5)], 0.5), pitch)
+
+
 class RecordWhileOn(unittest.TestCase):
     """record --active --while-on stops listening while the radio is off."""
 

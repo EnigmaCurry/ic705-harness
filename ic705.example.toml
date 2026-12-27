@@ -38,6 +38,7 @@ enabled = true
 # cw_only = true              # copy only while the radio is in CW or CW-R: voices decode as nonsense
 # signal_gate = true          # keep only copy that came with a signal over the noise,
 # gate_db = 6.0               # this far over it,
+# gate_tone = 0.5             # with this much of the sound at one pitch (static is spread out; 0: any sound counts),
 # gate_seconds = 8.0          # this recently (the decoder runs behind the audio)
 # quiet_seconds = 3.0         # a transmission is over after this long without its signal,
 # settle_seconds = 8.0        # and its message finished this long after that

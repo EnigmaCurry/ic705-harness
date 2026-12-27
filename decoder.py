@@ -37,6 +37,7 @@ DEFAULTS = {
     "cw_only": True,        # copy only while the radio is in CW or CW-R: voices decode as nonsense
     "signal_gate": True,    # keep only copy that came while there was a signal over the noise
     "gate_db": 6.0,         # how far over the noise counts as a signal
+    "gate_tone": 0.5,       # and how much of the sound must be at one pitch, as CW is and static is not (0: any sound counts)
     "gate_seconds": 8.0,    # copy counts if a signal was heard this recently (the decoder lags)
 }
 
@@ -206,7 +207,7 @@ class Decoder:
             proc = None
             try:
                 proc = ic705.audio_source(ic705.load_config())
-                detector = ic705.SignalDetector(self.cfg["gate_db"])
+                detector = ic705.SignalDetector(self.cfg["gate_db"], self.cfg["gate_tone"])
                 while not self.stopping.is_set():
                     chunk = proc.stdout.read(ic705.BLOCK * 2)
                     if len(chunk) < ic705.BLOCK * 2:
@@ -223,6 +224,8 @@ class Decoder:
                             self.ours_heard = True
             except (SystemExit, OSError):
                 pass                        # the radio's sound card is not there
+            except Exception as e:          # without this thread all copy would be dropped: start it again
+                print(f"The signal detector failed ({type(e).__name__}: {e}); starting it again.", file=sys.stderr, flush=True)
             finally:
                 self.listening = False
                 if proc:

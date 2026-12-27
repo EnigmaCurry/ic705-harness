@@ -6,6 +6,7 @@ Run ./ic705.py --help, or see README.md.
 
 import argparse
 import array
+import cmath
 import collections
 import contextlib
 import datetime
@@ -988,16 +989,40 @@ def block_db(chunk):
     return 20 * math.log10(max(1.0, math.sqrt(sum(x * x for x in part) / len(part))) / 32768)
 
 
+def tone_share(chunk):
+    """How much of a block's sound (100 to 3500 Hz) is at one pitch, 0 to 1. A CW signal has most of
+    it there; static, clicks and voices spread it out."""
+    a = array.array("h")
+    a.frombytes(chunk[:len(chunk) // 2 * 2])
+    a = [sum(a[i:i + 6]) for i in range(0, len(a) - 5, 6)]              # 8 kHz is plenty
+    n = min(len(a), 1024)
+    if n < 2:
+        return 0.0
+    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / (n - 1))) for i, v in enumerate(a[:n])] + [0.0] * (1024 - n)
+
+    def fft(x):
+        if len(x) == 1:
+            return x
+        even, odd, half = fft(x[::2]), fft(x[1::2]), len(x) // 2
+        odd = [o * cmath.exp(-1j * math.pi * k / half) for k, o in enumerate(odd)]
+        return [e + o for e, o in zip(even, odd)] + [e - o for e, o in zip(even, odd)]
+
+    power = [abs(v) ** 2 for v in fft(x)[13:449]]                       # 7.8 Hz each, from 100 Hz
+    top = max(range(len(power)), key=power.__getitem__)
+    return sum(power[max(0, top - 3):top + 4]) / (sum(power) or 1.0)    # within 25 Hz of the strongest
+
+
 class SignalDetector:
     """Says whether there is a signal in the audio, a tenth of a second at a time.
 
     The noise floor is the median level of the last two minutes of blocks that
     were not signal; a block is loud when it is `threshold` dB above that, and
     there is a signal when three of the last ten blocks were loud (so a single
-    click is not one)."""
+    click is not one). With `tone`, a block must also have that share of its
+    sound at one pitch: a burst of static, however loud, is then noise."""
 
-    def __init__(self, threshold=6.0):
-        self.threshold = threshold
+    def __init__(self, threshold=6.0, tone=0.0):
+        self.threshold, self.tone = threshold, tone
         self.floor_blocks = collections.deque(maxlen=1200)
         self.floor = None
         self.recent = collections.deque(maxlen=10)
@@ -1008,7 +1033,7 @@ class SignalDetector:
         if self.floor is None or len(self.floor_blocks) < 30:
             loud = False                                    # still learning the noise floor
         else:
-            loud = db > self.floor + self.threshold
+            loud = db > self.floor + self.threshold and (not self.tone or tone_share(chunk) >= self.tone)
         if not loud:
             self.floor_blocks.append(db)
             if len(self.floor_blocks) % 10 == 0:

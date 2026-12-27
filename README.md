@@ -401,9 +401,11 @@ stops or is not installed, it is tried again every 20 seconds.
   told from a station heard.
 - **Noise is left out.** A decoder makes letters out of band noise (lone E's,
   S's and T's), so copy only counts if the audio had a signal over the noise
-  when it was heard, by the same test the recorder uses (`signal_gate`,
-  `gate_db`, `gate_seconds`). What is dropped shows in the service's log as
-  "dropped, no signal".
+  when it was heard (`signal_gate`, `gate_db`, `gate_seconds`). Loud is not
+  enough: half of the sound must be at one pitch (`gate_tone`), as CW is and
+  bursts of static are not. The recorder has no such test, as it also
+  records voices, so static can still start a recording. What is dropped shows
+  in the service's log as "dropped, no signal".
 - **Only in CW or CW-R**, as voices and data decode as nonsense. It checks the
   mode every 2 seconds. `cw_only = false` copies in every mode, for example to
   read CW while listening in SSB. The recorder is not affected.
