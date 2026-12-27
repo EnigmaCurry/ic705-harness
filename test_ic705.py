@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 
 import civ
 import ic705
@@ -174,6 +175,69 @@ class Harness(unittest.TestCase):
         self.assertIn("20 wpm", self.run_cli("set", "key-speed", "20wpm")[0])
         self.assertIn("50%", self.run_cli("set", "af", "50%")[0])
         self.assertIn("S4", self.run_cli("meter", "s")[0])
+
+    def run_json(self, *argv):
+        """Return (the JSON object, exit status)."""
+        out, status = self.run_cli(*argv, "--json")
+        return json.loads(out), status or 0
+
+    def test_json_results(self):
+        self.assertEqual(self.run_json("freq", "14.060M"), ({"freq_hz": 14060000}, 0))
+        self.assertEqual(json.loads(self.run_cli("--json", "freq")[0]), {"freq_hz": 14060000})   # before it, too
+        self.assertEqual(self.run_json("mode")[0], {"mode": "CW", "filter": 1, "data": False})
+        self.assertEqual(self.run_json("set", "af", "50%")[0]["af"],
+                         {"value": 50, "unit": "%", "raw": 128, "text": "50% (raw 128)"})
+        self.assertIs(self.run_json("get", "split")[0]["split"]["value"], False)
+        self.assertIsNone(self.run_json("get", "comp")[0].get("comp"))
+        self.assertEqual(self.run_json("status")[0]["readings"]["af"]["value"], 50)
+        self.assertEqual(self.run_json("meter", "s")[0]["s"]["value"], "S4")
+        self.assertEqual(len(self.run_json("meter", "s", "--watch", "0.1", "--interval", "0.1")[0]["samples"][0]), 2)
+        self.assertEqual(self.run_json("raw", "19", "00")[0], {"reply": "a4"})
+        self.assertEqual(self.run_json("keyer", "2")[0], {"M2": "QRL?"})
+        self.assertEqual(self.run_json("memory", "write", "5", "BKG")[0]["name"], "BKG")
+        self.assertEqual([c["channel"] for c in self.run_json("memory", "list")[0]["channels"]], [5])
+        self.assertIn("levels", self.run_json("params")[0])
+        self.assertEqual(self.run_json("scope", "--seconds", "0.5")[0]["peaks"], [{"freq_hz": 7050000, "value": 120.0}])
+        self.assertEqual(self.run_json("sweep", "7.000M", "7.010M", "--dwell", "0")[0]["points"], 11)
+
+    def test_json_presets(self):
+        self.assertEqual(self.run_json("preset", "save", "home", "--menu-max", "5", "--no-memories")[0]["name"], "home")
+        self.assertEqual(self.run_json("preset", "list")[0]["presets"][0]["name"], "home")
+        self.run_cli("set", "af", "90%")
+        self.assertEqual(len(self.run_json("preset", "diff", "home")[0]["settings"]), 1)
+        self.assertTrue(self.run_json("preset", "restore", "home", "--dry-run")[0]["dry_run"])
+        self.assertEqual(self.run_json("preset", "restore", "home")[0]["restored_settings"], 1)
+        self.assertEqual(self.run_json("preset", "restore", "home")[0]["restored_settings"], 0)
+
+    def test_json_errors_and_exit_status(self):
+        for argv, words in ((["set", "nb", "maybe"], "does not take"), (["set", "af", "loud"], "does not take"),
+                            (["set", "split", "2"], "does not take"), (["set", "nope", "1"], "Unknown parameter"),
+                            (["raw", "zz"], "Not hex"), (["menu", "1", "zz"], "Not hex"),
+                            (["analyze", "nope.wav"], "no such file"), (["monitor"], "--seconds"),
+                            (["stream"], "without --json"), (["cw", "CQ"], "--tx")):
+            result, status = self.run_json(*argv)
+            self.assertIn(words, result["error"])
+            self.assertEqual((result["kind"], status), ("failed", 1))
+        self.assertEqual(self.fake.tx_log, [])
+        self.fake.on = False
+        result, status = self.run_json("freq")
+        self.assertEqual((result["kind"], status), ("no-radio", 3))
+        p = subprocess.run([sys.executable, ic705.__file__, "freq"], capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stdout), (3, ""))
+        self.assertIn("does not answer", p.stderr)
+
+    def test_json_transmit(self):
+        result, status = self.run_json("cw", "e", "--sidetone", "--wpm", "40")
+        self.assertEqual((result["how"], result["text"], status), ("sidetone", "E", 0))
+        self.assertEqual(self.run_json("cw", "e", "--dry-run")[0]["how"], "rehearsed")
+        self.assertFalse([e for e in self.fake.tx_log if e[0] == "ptt" and e[1]])
+        result = self.run_json("cw", "e", "--tx")[0]
+        self.assertEqual((result["how"], result["power_pct"], result["freq_hz"]), ("transmitted", 10, 7030000))
+        self.assertFalse(self.fake.transmitting)
+        result = self.run_json("ptt", "--tx", "--seconds", "0.5")[0]
+        self.assertIn("swr", result["peak"])
+        with unittest.mock.patch.dict(os.environ, IC705_NO_TX="1"):
+            self.assertIn("switched off", self.run_json("cw", "e", "--tx")[0]["error"])
 
     def test_raw_never_transmits(self):
         for words in (["1c", "00", "01"], ["17", "41"], ["1c", "01", "02"]):

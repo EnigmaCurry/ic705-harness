@@ -7,8 +7,10 @@ Run ./ic705.py --help, or see README.md.
 import argparse
 import array
 import collections
+import contextlib
 import datetime
 import fcntl
+import io
 import json
 import math
 import os
@@ -33,6 +35,11 @@ from civ import CivError
 
 HERE = Path(__file__).resolve().parent
 TX_DEFAULTS = {"max_power_pct": 10, "max_seconds": 30, "max_swr": 3.0}
+
+
+class NoRadio(SystemExit):
+    """The radio cannot be reached (off, unplugged, busy, no permission), which
+    trying the command differently will not cure. Exit status 3."""
 
 
 def load_config():
@@ -64,13 +71,13 @@ and log in again."""
 def open_radio(args, cfg, check=True):
     path = port_path(args, cfg)
     if not path:
-        sys.exit("No IC-705 serial port found. Is the radio on and plugged in?")
+        raise NoRadio("No IC-705 serial port found. Is the radio on and plugged in?")
     try:
         port = civ.Port(path)
     except PermissionError:
-        sys.exit(ACCESS_HELP.format(path=path))
+        raise NoRadio(ACCESS_HELP.format(path=path))
     except (OSError, CivError) as e:
-        sys.exit(f"Cannot open {path}: {e}")
+        raise NoRadio(f"Cannot open {path}: {e}")
     trace = None
     if args.verbose:
         trace = lambda d, data: print(f"  {d} {data.hex(' ')}", file=sys.stderr)
@@ -81,8 +88,8 @@ def open_radio(args, cfg, check=True):
     try:
         radio.radio_id()
     except CivError:
-        sys.exit(f"The radio does not answer on {path}. Check that it is switched on and that "
-                 "its CI-V address is A4h (MENU > SET > Connectors > CI-V).")
+        raise NoRadio(f"The radio does not answer on {path}. Check that it is switched on and that "
+                      "its CI-V address is A4h (MENU > SET > Connectors > CI-V).")
     if port.raised:
         wired = [f"{civ.menu_items().get(n, {}).get('name', n).split(' > ')[-1]} = {civ.menu_meaning(n, v.hex()) or v.hex()}"
                  for n in KEYING_ITEMS if (v := radio.read(bytes.fromhex("1a05" + n))) and v != b"\x00"]
@@ -144,19 +151,38 @@ def fmt_meter(name, raw):
     return f"raw {raw}"
 
 
+def level_reading(name, raw):
+    """A level for --json. Every setting and meter there is {"value", "text"},
+    with "unit" and the radio's own 0-255 "raw" where it has them."""
+    unit, lo, hi = civ.LEVEL_UNITS.get(name, ("%", 0, 100))
+    return {"value": round(lo + (hi - lo) * raw / 255), "unit": unit, "raw": raw, "text": fmt_level(name, raw)}
+
+
+def meter_reading(name, raw):
+    if name == "s":
+        return {"value": civ.s_units(raw), "raw": raw, "text": fmt_meter(name, raw)}
+    if name in civ.METER_SCALES:
+        unit, points = civ.METER_SCALES[name]
+        return {"value": round(civ.interp(points, raw), 1), "unit": unit.strip(), "raw": raw, "text": fmt_meter(name, raw)}
+    return {"value": raw, "raw": raw, "text": fmt_meter(name, raw)}
+
+
 PARAMS = [*civ.LEVELS, *civ.FUNCS, "att", "split"]
 
 
 def read_param(r, name):
+    """One setting, as level_reading describes."""
     if name in civ.LEVELS:
-        return fmt_level(name, r.level(name))
+        return level_reading(name, r.level(name))
     if name in civ.FUNCS:
-        return str(r.func(name))
+        value = r.func(name)
+        return {"value": value, "text": str(value)}
     if name == "att":
         value = r.ask([0x11])[0]
-        return f"{value:x} dB" if value else "off"
+        return {"value": civ.unbcd(bytes([value])), "unit": "dB", "text": f"{value:x} dB" if value else "off"}
     if name == "split":
-        return "on" if r.ask([0x0F])[0] == 1 else "off"
+        on = r.ask([0x0F])[0] == 1
+        return {"value": on, "text": "on" if on else "off"}
     sys.exit(f"Unknown parameter {name!r}. See: ic705.py params")
 
 
@@ -212,22 +238,29 @@ def peaks(values, margin, count=8):
 
 def cmd_info(args, cfg):
     path = port_path(args, cfg)
-    print(f"serial port:  {path or 'not found'}")
     n = audio.nodes()
-    print(f"audio in:     {cfg.get('audio_source') or n['source'] or 'not found'}")
-    print(f"audio out:    {cfg.get('audio_sink') or n['sink'] or 'not found'}")
+    found = {"serial_port": path, "audio_in": cfg.get("audio_source") or n["source"],
+             "audio_out": cfg.get("audio_sink") or n["sink"], "tx_limits": cfg["tx"],
+             "tx_switched_off": bool(os.environ.get("IC705_NO_TX"))}
+    print(f"serial port:  {path or 'not found'}")
+    print(f"audio in:     {found['audio_in'] or 'not found'}")
+    print(f"audio out:    {found['audio_out'] or 'not found'}")
     if not path:
-        return
+        return {**found, "answers": False}
     r = open_radio(args, cfg)
-    print(f"radio:        answers at CI-V address {r.addr:02X}h, model id {r.radio_id():02X}h")
-    print(f"transmitting: {'YES' if r.transmitting() else 'no'}")
+    model, transmitting, keying = r.radio_id(), r.transmitting(), {}
+    print(f"radio:        answers at CI-V address {r.addr:02X}h, model id {model:02X}h")
+    print(f"transmitting: {'YES' if transmitting else 'no'}")
     for n in KEYING_ITEMS:
         value = r.read(bytes.fromhex("1a05" + n))
         if value is not None:
             name = civ.menu_items().get(n, {}).get("name", n).split(" > ")[-1]
-            print(f"{name + ':':13} {civ.menu_meaning(n, value.hex()) or value.hex()}")
+            keying[name] = civ.menu_meaning(n, value.hex()) or value.hex()
+            print(f"{name + ':':13} {keying[name]}")
     t = cfg["tx"]
     print(f"tx limits:    {t['max_power_pct']}% power, {t['max_seconds']} s, SWR {t['max_swr']}")
+    return {**found, "answers": True, "address": r.addr, "model_id": model, "transmitting": transmitting,
+            "keying": keying}
 
 
 def get_status(r):
@@ -253,21 +286,23 @@ def get_status(r):
 
 def cmd_status(args, cfg):
     s = get_status(open_radio(args, cfg))
-    if args.json:
-        print(json.dumps(s, indent=2))
-        return
     print(f"{fmt_freq(s['freq_hz'])}  {s['mode']}{'-D' if s['data'] else ''}  filter {s['filter']}"
           f"{'  SPLIT' if s['split'] else ''}{'  ** TRANSMITTING **' if s['transmitting'] else ''}")
     print(f"S-meter {fmt_meter('s', s['meter_s'])}   supply {fmt_meter('vd', s['meter_vd'])}")
     print("  ".join(f"{n} {pct(s[n]):.0f}%" for n in ("af", "rf", "sql", "power")))
     print("  ".join(f"{n} {s[n]}" for n in ("preamp", "att", "agc", "nb", "nr", "break-in")))
+    # The levels and meters among these are the radio's 0-255; "readings" says what they mean.
+    return {**s, "readings": {**{n: level_reading(n, s[n]) for n in ("af", "rf", "sql", "power")},
+                              **{"meter_" + n: meter_reading(n, s["meter_" + n]) for n in ("s", "vd")}}}
 
 
 def cmd_freq(args, cfg):
     r = open_radio(args, cfg)
     if args.hz is not None:
         r.set_freq(args.hz)
-    print(fmt_freq(r.freq()))
+    hz = r.freq()
+    print(fmt_freq(hz))
+    return {"freq_hz": hz}
 
 
 def cmd_mode(args, cfg):
@@ -279,6 +314,7 @@ def cmd_mode(args, cfg):
         r.set_mode(name, args.filter, args.data)
     name, filt, data = r.mode()
     print(f"{name}{'-D' if data else ''} filter {filt}")
+    return {"mode": name, "filter": filt, "data": data}
 
 
 def cmd_params(args, cfg):
@@ -288,21 +324,31 @@ def cmd_params(args, cfg):
     print("  agc: 1 fast, 2 mid, 3 slow;  break-in: 0 off, 1 semi, 2 full")
     print("other:  att (on/off), split (on/off)")
     print("meters (read only):  " + ", ".join(civ.METERS))
+    return {"levels": list(civ.LEVELS), "functions": list(civ.FUNCS), "other": ["att", "split"],
+            "meters": list(civ.METERS), "modes": list(civ.MODE_CODES)}
 
 
 def cmd_get(args, cfg):
     r = open_radio(args, cfg)
+    found = {}
     for name in args.names or PARAMS:
         try:
-            print(f"{name:14} {read_param(r, name)}")
+            found[name] = read_param(r, name)
         except CivError:
-            print(f"{name:14} n/a")
+            found[name] = None
+        print(f"{name:14} {found[name]['text'] if found[name] else 'n/a'}")
+    return found
 
 
 def cmd_set(args, cfg):
     r = open_radio(args, cfg)
-    write_param(r, args.name, args.value)
-    print(f"{args.name:14} {read_param(r, args.name)}")
+    try:
+        write_param(r, args.name, args.value)
+    except (KeyError, ValueError):
+        sys.exit(f"{args.name} does not take {args.value!r}. See: ic705.py params")
+    now = read_param(r, args.name)
+    print(f"{args.name:14} {now['text']}")
+    return {args.name: now}
 
 
 def cmd_meter(args, cfg):
@@ -311,17 +357,25 @@ def cmd_meter(args, cfg):
     if unknown := [n for n in names if n not in civ.METERS]:
         sys.exit(f"Unknown meter {unknown[0]!r}. Meters: {', '.join(civ.METERS)}")
     end = time.monotonic() + args.watch if args.watch else None
+    started, samples = time.monotonic(), []
     while True:
-        print("  ".join(f"{n} {fmt_meter(n, r.meter(n))}" for n in names), flush=True)
+        now = {n: r.meter(n) for n in names}
+        print("  ".join(f"{n} {fmt_meter(n, raw)}" for n, raw in now.items()), flush=True)
+        if args.json:
+            samples.append({"t": round(time.monotonic() - started, 2),
+                            **{n: meter_reading(n, raw) for n, raw in now.items()}})
         if not end or time.monotonic() >= end:
             break
         time.sleep(args.interval)
+    if args.json:
+        return {"samples": samples} if end else {n: samples[0][n] for n in names}
 
 
 def cmd_monitor(args, cfg):
     """Print what the radio reports by itself (needs CI-V Transceive ON)."""
     r = open_radio(args, cfg)
     end = time.monotonic() + args.seconds if args.seconds else None
+    changes = []
     try:
         while not end or time.monotonic() < end:
             f = r.recv(0.5)
@@ -329,17 +383,26 @@ def cmd_monitor(args, cfg):
                 continue
             d = f.data
             if d[0] == 0x00 and len(d) == 6:
-                print(f"frequency {fmt_freq(civ.bytes_freq(d[1:]))}", flush=True)
+                change = {"freq_hz": civ.bytes_freq(d[1:])}
+                print(f"frequency {fmt_freq(change['freq_hz'])}", flush=True)
             elif d[0] == 0x01 and len(d) >= 2:
-                print(f"mode {civ.MODES.get(d[1], d[1:2].hex())} filter {d[2] if len(d) > 2 else '?'}", flush=True)
+                change = {"mode": civ.MODES.get(d[1], d[1:2].hex()), "filter": d[2] if len(d) > 2 else None}
+                print(f"mode {change['mode']} filter {change['filter'] or '?'}", flush=True)
             else:
-                print(d.hex(" "), flush=True)
+                change = {"raw": d.hex(" ")}
+                print(change["raw"], flush=True)
+            if args.json:
+                changes.append(change)
     except KeyboardInterrupt:
         pass
+    return {"changes": changes}
 
 
 def cmd_raw(args, cfg):
-    payload = bytes.fromhex("".join(args.hex))
+    try:
+        payload = bytes.fromhex("".join(args.hex))
+    except ValueError:
+        sys.exit(f"Not hex bytes: {' '.join(args.hex)}")
     if payload[:1] == b"\x17" or (payload[:2] == b"\x1c\x00" and payload[2:3] not in (b"", b"\x00")) \
             or payload[:3] == b"\x1c\x01\x02":
         sys.exit("raw does not transmit. Use the cw or ptt command, which have the safeguards.")
@@ -347,6 +410,7 @@ def cmd_raw(args, cfg):
     try:
         data = r.ask(payload)
         print(data.hex(" ") if data else "OK")
+        return {"reply": data.hex(" ") if data else ""}
     except civ.Rejected:
         sys.exit("NG (the radio rejected it)")
     except civ.NoReply:
@@ -529,6 +593,8 @@ def cmd_preset_save(args, cfg):
     print(f"Saved {args.name}: {len(state)} settings ({menu} menu items, {len(skip)} never restored)"
           + (f", {len(preset['memories'])} memory channels" if "memories" in preset else "")
           + f" -> {preset_path(args.name)}")
+    return {"name": args.name, "path": str(preset_path(args.name)), "settings": len(state), "menu_items": menu,
+            "never_restored": len(skip), "memory_channels": len(preset["memories"]) if "memories" in preset else None}
 
 
 def compare(r, preset, vfo_mode=True):
@@ -564,16 +630,27 @@ def print_diffs(diffs):
               f"now {fmt_value(key, now)}  ->  saved {fmt_value(key, saved)}")
 
 
+def diff_data(diffs, changed=(), extra=()):
+    """What print_diffs and print_memory_diffs show, for --json."""
+    show = lambda value: None if value is None else describe_memory(bytes.fromhex(value))
+    return {"settings": [{"key": key, "name": civ.key_name(key), "now": fmt_value(key, now), "saved": fmt_value(key, saved)}
+                         for key, now, saved in diffs],
+            "memories": [{"channel": slot, "now": show(now), "saved": show(saved)} for slot, now, saved in changed],
+            "memories_not_in_preset": [{"channel": slot, "now": show(now)} for slot, now in extra]}
+
+
 def cmd_preset_diff(args, cfg):
     r = open_radio(args, cfg)
     preset = load_preset(args.name, cfg)
     diffs = compare(r, preset, vfo_mode="memory" not in preset)
     print_diffs(diffs)
     print(f"{len(diffs)} setting(s) differ from preset {args.name}.")
+    changed, extra = [], []
     if "memories" in preset:
         changed, extra = compare_memories(r, preset)
         print_memory_diffs(changed, extra, False)
         print(f"{len(changed)} memory channel(s) differ; {len(extra)} in use that the preset does not have.")
+    return diff_data(diffs, changed, extra)
 
 
 def cmd_preset_restore(args, cfg):
@@ -590,7 +667,8 @@ def cmd_preset_restore(args, cfg):
         print_memory_diffs(changed, extra, args.exact)
         print(f"{len(diffs)} setting(s) and {len(todo)} memory channel(s) would be written."
               + (f" Then memory channel {memory[0]:02d}/{memory[1]:02d} would be selected." if memory else ""))
-        return
+        return {"dry_run": True, "clears_extra_memories": args.exact, "selects_memory": memory,
+                **diff_data(diffs, changed, extra)}
     if todo:
         print_memory_diffs(changed, extra, args.exact)
         for slot, _, saved in todo:
@@ -608,7 +686,7 @@ def cmd_preset_restore(args, cfg):
         if memory:
             select_memory(r, *memory)
         print(f"{'Settings already match' if todo else 'Already matches'} preset {args.name}.")
-        return
+        return {"restored_settings": 0, "restored_memories": len(todo), "selected_memory": memory}
     print_diffs(diffs)
     for key, _, saved in diffs:
         write = bytes.fromhex(civ.WRITE_AS.get(key, key) + saved)
@@ -625,12 +703,16 @@ def cmd_preset_restore(args, cfg):
         print("These could not be restored:")
         print_diffs(left)
         sys.exit(1)
+    return {"restored_settings": len(diffs), "restored_memories": len(todo), "selected_memory": memory}
 
 
 def cmd_preset_list(args, cfg):
+    found = []
     for path in sorted(presets_dir().glob("*.json")):
         p = json.loads(path.read_text())
         print(f"{p['name']:20} {p['saved']}  {p['summary']}  {p['note']}")
+        found.append({k: p[k] for k in ("name", "saved", "summary", "note")})
+    return {"presets": found}
 
 
 # -- commands: clock ---------------------------------------------------------
@@ -666,6 +748,8 @@ def cmd_clock(args, cfg):
     date, hhmm, off = read_clock(r)
     print(f"radio:    {date[:4]}-{date[4:6]}-{date[6:]} {hhmm[:2]}:{hhmm[2:]}  UTC{off}")
     print(f"computer: {datetime.datetime.now().astimezone():%Y-%m-%d %H:%M:%S  UTC%z}")
+    return {"radio": f"{date[:4]}-{date[4:6]}-{date[6:]}T{hhmm[:2]}:{hhmm[2:]}{off}",
+            "computer": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
 
 
 # -- commands: menu items ----------------------------------------------------
@@ -677,11 +761,16 @@ def cmd_menu(args, cfg):
     if len(args.words) >= 1 and re.fullmatch(r"\d{1,4}", args.words[0]):
         number = f"{int(args.words[0]):04d}"
         if len(args.words) > 1:
-            r.ask(bytes.fromhex("1a05" + number + "".join(args.words[1:])))
+            try:
+                value = bytes.fromhex("".join(args.words[1:]))
+            except ValueError:
+                sys.exit(f"Not hex bytes: {' '.join(args.words[1:])}. The values are listed by: ic705.py menu {number}")
+            r.ask(bytes.fromhex("1a05" + number) + value)
         numbers = [number]
     else:
         words = [w.lower() for w in args.words]
         numbers = [n for n in sorted(names) if all(w in names[n]["name"].lower() for w in words)]
+    found = []
     for n in numbers:
         value = r.read(bytes.fromhex("1a05" + n), timeout=0.5, retries=0)
         item = names.get(n, {"name": "(not in Icom's guide)"})
@@ -689,6 +778,10 @@ def cmd_menu(args, cfg):
         print(f"{n}  {item['name']}: {shown}")
         if len(numbers) == 1 and item.get("values"):
             print(f"      values: {item['values']}")
+        found.append({"number": n, "name": item["name"], "hex": value.hex(" ") if value is not None else None,
+                      "meaning": civ.menu_meaning(n, value.hex()) if value is not None else None,
+                      "values": item.get("values")})
+    return {"items": found}
 
 
 # -- commands: power ---------------------------------------------------------
@@ -707,14 +800,14 @@ def cmd_power(args, cfg):
             sys.exit("The radio is transmitting. Not switching it off.")
         r.ask([0x18, 0x00])
         end = time.monotonic() + 10
-        while answers(r) and time.monotonic() < end:
+        while (on := answers(r)) and time.monotonic() < end:
             time.sleep(0.5)
-        print("The radio is off." if not answers(r) else "Power-off was accepted, but the radio still answers.")
-        return
+        print("The radio is off." if not on else "Power-off was accepted, but the radio still answers.")
+        return {"on": on}
     r = open_radio(args, cfg, check=False)
     if answers(r):
         print("The radio is already on.")
-        return
+        return {"on": True}
     # A sleeping radio needs a run of FE bytes to wake its CI-V before the command.
     end = time.monotonic() + 30
     while time.monotonic() < end:
@@ -722,9 +815,9 @@ def cmd_power(args, cfg):
         for _ in range(10):
             if answers(r):
                 print(f"The radio is on: {fmt_freq(r.freq())}")
-                return
+                return {"on": True}
             time.sleep(0.5)
-    sys.exit("The radio did not wake. Press its power button.")
+    raise NoRadio("The radio did not wake. Press its power button.")
 
 
 # -- commands: keyer memories ------------------------------------------------
@@ -736,8 +829,11 @@ def cmd_keyer(args, cfg):
         if not 1 <= (args.number or 0) <= 8:
             sys.exit("keyer N TEXT: N is 1 to 8.")
         r.ask(bytes([0x1A, 0x02, args.number]) + keyer_bytes(args.text, cfg))
+    found = {}
     for n in [args.number] if args.number else range(1, 9):
-        print(f"M{n}  {r.ask([0x1A, 0x02, n]).decode(errors='replace').rstrip()}")
+        found[f"M{n}"] = r.ask([0x1A, 0x02, n]).decode(errors="replace").rstrip()
+        print(f"M{n}  {found[f'M{n}']}")
+    return found
 
 
 # -- commands: memory channels -----------------------------------------------
@@ -767,13 +863,22 @@ def describe_memory(d):
     return f"{fmt_freq(civ.bytes_freq(d[1:6]))}  {mode}{'-D' if d[8] else ''} filter {d[7]}  {d[-MEMORY_NAME:].decode('ascii', 'replace').rstrip()}"
 
 
+def memory_data(group, ch, d):
+    return {"group": group, "channel": ch, "name": d[-MEMORY_NAME:].decode("ascii", "replace").rstrip(),
+            "freq_hz": civ.bytes_freq(d[1:6]), "mode": civ.MODES.get(d[6], f"0x{d[6]:02x}"),
+            "filter": d[7], "data": bool(d[8])}
+
+
 def cmd_memory(args, cfg):
     r = open_radio(args, cfg)
     if args.action == "list":
+        found = []
         for ch in range(100):
             d = r.read(memory_addr(args.group, ch), timeout=0.5, retries=0)
             if d and d != MEMORY_BLANK:
                 print(f"{args.group:02d}/{ch:02d}  {describe_memory(d)}")
+                found.append(memory_data(args.group, ch, d))
+        return {"channels": found}
     elif args.action == "write":
         if args.ch is None or not args.name:
             sys.exit("memory write CH NAME: stores the radio's current frequency and mode under NAME.")
@@ -785,7 +890,9 @@ def cmd_memory(args, cfg):
                      "Pick a free one, or add --force.")
         mode, filt, data = r.mode()
         r.ask(memory_addr(args.group, args.ch) + memory_bytes(r.freq(), mode, filt, data, args.name), retries=0)
-        print(f"{args.group:02d}/{args.ch:02d}  {describe_memory(r.ask(memory_addr(args.group, args.ch)))}")
+        new = r.ask(memory_addr(args.group, args.ch))
+        print(f"{args.group:02d}/{args.ch:02d}  {describe_memory(new)}")
+        return memory_data(args.group, args.ch, new)
     elif args.action == "select":
         if args.ch is None:
             sys.exit("memory select CH")
@@ -793,10 +900,14 @@ def cmd_memory(args, cfg):
             sys.exit("The radio is transmitting. Not switching.")
         select_memory(r, args.group, args.ch)
         name, filt, data = r.mode()
-        print(f"Memory {args.group:02d}/{args.ch:02d}: {fmt_freq(r.freq())} {name}{'-D' if data else ''} filter {filt}")
+        hz = r.freq()
+        print(f"Memory {args.group:02d}/{args.ch:02d}: {fmt_freq(hz)} {name}{'-D' if data else ''} filter {filt}")
+        return {"group": args.group, "channel": args.ch, "freq_hz": hz, "mode": name, "filter": filt, "data": data}
     elif args.action == "vfo":
         r.ask([0x07])
-        print(f"VFO: {fmt_freq(r.freq())}")
+        hz = r.freq()
+        print(f"VFO: {fmt_freq(hz)}")
+        return {"freq_hz": hz}
 
 
 # -- commands: audio ---------------------------------------------------------
@@ -1129,6 +1240,11 @@ def radio_power(args, cfg):
         port.close()
 
 
+def audio_data(path, stats):
+    # silence measures -inf dB, which JSON has no number for
+    return {"path": str(path), **{k: round(v, 2) if math.isfinite(v) else None for k, v in stats.items()}}
+
+
 def cmd_record(args, cfg):
     if args.active or args.source:
         return record_active(args, cfg)
@@ -1140,8 +1256,10 @@ def cmd_record(args, cfg):
         time.sleep(args.seconds)
     except KeyboardInterrupt:
         pass
-    audio.show(args.path, rec.stop())
+    stats = rec.stop()
+    audio.show(args.path, stats)
     listen.stop()
+    return audio_data(args.path, stats)
 
 
 def cmd_stream(args, cfg):
@@ -1188,18 +1306,28 @@ def cmd_listen(args, cfg):
 
 
 def cmd_analyze(args, cfg):
-    audio.show(args.path, audio.analyze(args.path))
+    try:
+        stats = audio.analyze(args.path)
+    except (wave.Error, EOFError) as e:
+        sys.exit(f"{args.path} is not a WAV file this can read: {e}")
+    audio.show(args.path, stats)
+    return audio_data(args.path, stats)
 
 
 # -- commands: finding signals -----------------------------------------------
 
 def report(freqs, values, top, margin, csv):
     print(f"{fmt_freq(freqs[0])} |{strip(values, top=top)}| {fmt_freq(freqs[-1])}")
+    found = []
     for i in peaks(values, margin):
+        found.append({"freq_hz": freqs[i], "value": round(values[i], 1),
+                      **({"s": civ.s_units(values[i])} if top == 241 else {})})
         print(f"  {fmt_freq(freqs[i])}  {values[i]:6.1f}" + (f"  {civ.s_units(values[i])}" if top == 241 else ""))
     if csv:
         Path(csv).write_text("hz,value\n" + "".join(f"{f},{v:.1f}\n" for f, v in zip(freqs, values)))
         print(f"wrote {csv}")
+    return {"from_hz": freqs[0], "to_hz": freqs[-1], "points": len(values), "median": round(statistics.median(values), 1),
+            "max": round(max(values), 1), "peaks": found, "csv": csv}
 
 
 def cmd_sweep(args, cfg):
@@ -1220,7 +1348,7 @@ def cmd_sweep(args, cfg):
             values.append(r.meter("s"))
     finally:
         r.set_freq(original)
-    report(freqs, values, 241, 12, args.csv)
+    return report(freqs, values, 241, 12, args.csv)
 
 
 def parse_scope(sweeps, state, data):
@@ -1270,7 +1398,7 @@ def cmd_scope(args, cfg):
     values = [statistics.mean(p[i] for p in rows) for i in range(n)]
     freqs = [round(lo + (hi - lo) * i / (n - 1)) for i in range(n)]
     print(f"{len(rows)} sweeps of {n} points")
-    report(freqs, values, 160, 10, args.csv)
+    return {"sweeps": len(rows), **report(freqs, values, 160, 10, args.csv)}
 
 
 # -- commands: transmitting --------------------------------------------------
@@ -1351,7 +1479,10 @@ class Transmit:
         if self.power != self.old_power:
             r.set_level("power", self.power)
         name, _, data = r.mode()
-        print(f"{'REHEARSAL, nothing is keyed. Would TX' if self.rehearse else 'TX'} on {fmt_freq(r.freq())} "
+        hz = r.freq()
+        self.about = {"how": "rehearsed" if self.rehearse else "transmitted", "freq_hz": hz, "mode": name, "data": data,
+                      "power_pct": round(pct(self.power))}
+        print(f"{'REHEARSAL, nothing is keyed. Would TX' if self.rehearse else 'TX'} on {fmt_freq(hz)} "
               f"{name}{'-D' if data else ''}, power {pct(self.power):.0f}%, up to {self.seconds:.0f} s", flush=True)
         restore = b""
         if self.power != self.old_power:
@@ -1384,7 +1515,7 @@ class Transmit:
         signal.signal(signal.SIGTERM, self.old_term)
         if not back:
             print("\n*** COULD NOT CONFIRM THE RADIO IS BACK IN RECEIVE. CHECK IT NOW. ***", file=sys.stderr)
-            os._exit(2)
+            os._exit(4)
         if self.power != self.old_power:
             r.set_level("power", self.old_power)
         print("Back in receive.")
@@ -1537,6 +1668,7 @@ def cmd_cw(args, cfg):
     seconds = morse_seconds(plain, wpm) * 1.1 + 2 + rogers * (roger_seconds(wpm, hold) + 1)
     shown = " ".join(t if kind == "text" else f"[proper Roger, {hold:g} s]" for kind, t in parts)
     old_bk = r.func("break-in")
+    about = {"how": "sidetone"}
     key = None
     try:
         if args.sidetone:
@@ -1558,6 +1690,7 @@ def cmd_cw(args, cfg):
             key_parts(r, parts, wpm, check, key, hold)
         else:
             with Transmit(r, cfg, args, seconds, cw=True, key_path=key_path) as tx:
+                about = tx.about
                 if old_bk == 0:
                     r.set_func("break-in", 1)
                 print(f"{wpm:.0f} wpm: {shown}", flush=True)
@@ -1573,6 +1706,7 @@ def cmd_cw(args, cfg):
             key.close()
         if r.func("break-in") != old_bk:
             r.set_func("break-in", old_bk)
+    return {**about, "text": shown, "wpm": round(wpm)}
 
 
 def cmd_ptt(args, cfg):
@@ -1585,6 +1719,7 @@ def cmd_ptt(args, cfg):
     if args.play and not r.mode()[2]:
         print("Note: data mode is off, so the radio takes its modulation from the microphone "
               "unless you changed that. Set it with: ic705.py mode --data", file=sys.stderr)
+    stopped = False
     worst = {"po": 0, "swr": 0, "alc": 0}
     max_swr = cfg["tx"]["max_swr"]
     with Transmit(r, cfg, args, seconds) as tx:
@@ -1600,17 +1735,75 @@ def cmd_ptt(args, cfg):
             swr = civ.interp(civ.METER_SCALES["swr"][1], worst["swr"])
             if swr > max_swr:
                 print(f"SWR {swr:.1f} is over {max_swr}. Stopping.", file=sys.stderr)
+                stopped = True
                 break
         if player:
             player.terminate()
             player.wait()
     print("peak: " + "  ".join(f"{n} {fmt_meter(n, v)}" for n, v in worst.items()))
+    return {**tx.about, "stopped_for_swr": stopped, "peak": {n: meter_reading(n, v) for n, v in worst.items()}}
 
 
 # -- command line ------------------------------------------------------------
 
+EPILOG = """\
+exit status: 0 done; 1 refused or failed (the message says why); 2 bad command line;
+3 the radio cannot be reached (off, unplugged, busy, or no permission);
+4 after transmitting, could not confirm that the radio is back in receive: check it now.
+With --json, standard output is one JSON object: the result, or {"error", "kind"}."""
+
+
+def add_json(parser):
+    """--json after any command as well as before it."""
+    parser.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="print the result as JSON")
+    for a in parser._actions:
+        if isinstance(a, argparse._SubParsersAction):
+            for sp in a.choices.values():
+                add_json(sp)
+
+
+def run(args):
+    """Run the command. Its return value is what --json prints."""
+    try:
+        return args.fn(args, load_config())
+    except civ.Rejected as e:
+        sys.exit(f"The radio rejected: {e}")
+    except civ.NoReply as e:
+        raise NoRadio(f"The radio did not answer: {e}")
+    except FileNotFoundError as e:
+        sys.exit(f"{e.filename}: no such file or directory")
+    finally:
+        while OPEN_PORTS:
+            OPEN_PORTS.pop().close()
+
+
+def run_json(args):
+    """Run the command with its text held back, and print one JSON object."""
+    said, status = io.StringIO(), 0
+    try:
+        if args.command in ("stream", "listen"):
+            sys.exit(f"{args.command} has no result to give as JSON. Run it without --json.")
+        if args.command == "record" and (args.active or args.continuous or args.source):
+            sys.exit("record gives JSON only for a plain recording (--seconds N).")
+        if args.command == "monitor" and not args.seconds:
+            sys.exit("monitor with --json needs --seconds N, or it would never end.")
+        with contextlib.redirect_stdout(said):
+            result = run(args)
+    except SystemExit as e:
+        status = 3 if isinstance(e, NoRadio) else 1
+        told = said.getvalue().strip()
+        result = {"error": e.code if isinstance(e.code, str) else told or "failed",
+                  "kind": "no-radio" if status == 3 else "failed"}
+        if told and result["error"] != told:
+            result["output"] = told         # how far it got
+    print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
+    if status:
+        sys.exit(status)
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0], epilog=EPILOG,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", help="serial port (default: found by USB name)")
     p.add_argument("-v", "--verbose", action="store_true", help="print the CI-V bytes")
     sub = p.add_subparsers(dest="command", required=True)
@@ -1621,7 +1814,7 @@ def main(argv=None):
         return sp
 
     add("info", cmd_info, "how Linux sees the radio, and whether it answers")
-    add("status", cmd_status, "frequency, mode, meters, main settings").add_argument("--json", action="store_true")
+    add("status", cmd_status, "frequency, mode, meters, main settings")
     add("freq", cmd_freq, "read or set the frequency").add_argument(
         "hz", nargs="?", type=parse_freq, help="14074000, 7030k, 14.074M or 14.074")
     sp = add("mode", cmd_mode, "read or set the mode")
@@ -1726,17 +1919,18 @@ def main(argv=None):
                         help="rehearse on the real radio: every step except keying it")
         sp.add_argument("--power", type=float, metavar="PERCENT", help="RF power for this transmission")
 
+    add_json(p)
     args = p.parse_args(argv)
-    try:
-        args.fn(args, load_config())
-    except civ.Rejected as e:
-        sys.exit(f"The radio rejected: {e}")
-    except civ.NoReply as e:
-        sys.exit(f"The radio did not answer: {e}")
-    finally:
-        while OPEN_PORTS:
-            OPEN_PORTS.pop().close()
+    args.json = getattr(args, "json", False)
+    if args.json:
+        run_json(args)
+    else:
+        run(args)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except NoRadio as e:
+        print(e.code, file=sys.stderr)
+        sys.exit(3)

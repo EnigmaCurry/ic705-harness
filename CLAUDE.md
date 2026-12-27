@@ -1,7 +1,8 @@
 # ic705-harness
 
 A command-line harness for a real Icom IC-705 on this machine's USB. See
-README.md for the commands. Python standard library only; keep it that way.
+README.md for the commands, and `.claude/skills/ic705/SKILL.md` for how to
+operate the radio with them (`--json`, exit statuses). Python standard library only; keep it that way.
 
 ## Rules for operating the radio
 
@@ -37,6 +38,12 @@ README.md for the commands. Python standard library only; keep it that way.
   `IC705_NO_TX=1`, and copy off the air gets no shell); the operator's `!ok`
   is what sends its hint. `test_ic705.py` runs the command line against a pretend radio:
   `python3 -m unittest`.
+- A command's function prints text for people and returns the data `--json`
+  prints; keep both. An unreachable radio raises `NoRadio` (exit status 3);
+  other refusals are `sys.exit("message")`. When commands or their JSON
+  change, update the skill too. `AGENTS.md` is a link to this file.
+- The tests take about two minutes in a row; README.md (Tests) has the
+  line that runs them side by side.
 - When a CI-V command is confirmed (or found wrong) on the real radio, update
   "Not yet confirmed on hardware" in README.md.
 - Python: `python3` is on PATH here; other tools via `nix run nixpkgs#...`.

@@ -52,7 +52,7 @@ Then:
 
 ```
 ./ic705.py info                      how Linux sees the radio; does it answer
-./ic705.py status [--json]           frequency, mode, meters, main settings
+./ic705.py status                    frequency, mode, meters, main settings
 ./ic705.py freq [14.074M]            read or set (14074000, 7030k, 14.074M, 14.074)
 ./ic705.py mode [CW] [--filter 2] [--data|--no-data]
 ./ic705.py params                    the settings get/set know by name
@@ -104,6 +104,27 @@ Then:
 ```
 
 `-v` before the command prints every CI-V byte sent and received.
+
+## For scripts and agents
+
+`--json`, before or after any command that finishes by itself, prints one JSON
+object instead of text: the result, or `{"error": ..., "kind": ...}`. Settings
+and meters come as `{"value", "unit", "raw", "text"}`. (`stream`, `listen`,
+`record --active` and `--continuous`, and `monitor` without `--seconds` refuse
+it.)
+
+The exit status is 0 for done, 1 for refused or failed, 2 for a bad command
+line, 3 when the radio cannot be reached (off, unplugged, busy, or no
+permission), and 4 when, after transmitting, the radio could not be confirmed
+back in receive.
+
+`IC705_NO_TX=1` in the environment makes `cw --tx` and `ptt --tx` refuse. Set
+it for an agent that should not transmit.
+
+`.claude/skills/ic705/SKILL.md` teaches an agent to operate the radio. Claude
+Code finds it when started in this directory; to have it everywhere, link that
+directory into `~/.claude/skills/`. `AGENTS.md` is `CLAUDE.md` under the name
+other agents look for.
 
 ## The proper Roger
 
@@ -511,6 +532,14 @@ python3 -m unittest
 `test_ic705.py` runs the real command line against a pretend radio on a
 pseudo-terminal, including preset save/mess-up/restore and the transmit
 safeguards. No hardware is touched.
+
+Most of the time goes on waiting, so running the tests side by side is much faster:
+
+```
+python3 -c 'import unittest
+for s in unittest.defaultTestLoader.loadTestsFromName("test_ic705"):
+    for t in s: print(t.id())' | xargs -P 8 -n 2 python3 -m unittest -b
+```
 
 ## Confirmed on hardware
 
