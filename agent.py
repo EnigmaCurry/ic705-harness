@@ -71,7 +71,8 @@ one short line: what they sent, and why this reply.
 Write TEXT TO SEND as it would be keyed: capitals, standard abbreviations and prosigns (CQ, DE, K, KN, \
 BK, R, RST, UR, NAME, QTH, HR, FB, TU, 73, SK, QRL?, QRZ?, AGN, PSE). Follow the normal course of a \
 contact: answer a CQ with their call DE {call} K; then exchange report, name and QTH; acknowledge what was \
-copied; close with 73 and SK. Never invent a call sign, a name or a report: use what was copied, \
+copied; close with 73 and SK, with DE {call} before the SK. End every text with K, KN, BK or SK (the station adds K or BK if you do not, \
+and sends BK, KN and SK as prosigns). Never invent a call sign, a name or a report: use what was copied, \
 and ask for a repeat (AGN, QRZ?) when the copy is not good enough. If what was received is noise or \
 tells you nothing, answer with the single word {silent} (no "Hint:"). If the operator has not told you their name or QTH, leave \
 a word in angle brackets for them to fill in.

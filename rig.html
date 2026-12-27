@@ -1090,7 +1090,10 @@ function unlock(on) {
   for (const id of TX_FUNCS) $("l-" + id).classList.toggle("fixed", !canSend);
   turnPages();
 }
+const sentNote = (text, bad) => { for (const el of document.querySelectorAll(".sent")) { el.classList.toggle("bad", bad); el.textContent = text; } turnPages(); };
+let previewing = false;
 function disarm() {
+  if (previewing) { previewing = false; sentNote("", false); }
   clearTimeout(sendArmed); sendArmed = null;
   for (const b of boxes) { b.go.classList.remove("arm"); if (!sending) b.go.textContent = "TRANSMIT"; }
 }
@@ -1106,7 +1109,13 @@ for (const b of boxes) {
     if (!cwText()) return b.input.focus();
     if (b.go.classList.contains("arm")) { disarm(); return send("tx"); }
     if (!/^CW/.test(last.mode || "")) return toast(`The radio is in ${last.mode || "?"}: set CW first.`);
-    disarm(); b.go.classList.add("arm"); b.go.textContent = "CONFIRM"; sendArmed = setTimeout(disarm, 4000);
+    disarm(); const text = cwText();     // armed only once it shows what will be sent, with the ending that is added
+    post("/api/cw/check", {text}).then(async r => {
+      const will = await r.json(); if (!r.ok) return toast(will.error);
+      if (sending || sendArmed || cwText() !== text) return;
+      previewing = true; sentNote(`Will send: ${will.text}${will.warning ? " · " + will.warning : ""}`, !!will.warning);
+      b.go.classList.add("arm"); b.go.textContent = "CONFIRM"; sendArmed = setTimeout(disarm, will.warning ? 8000 : 4000);
+    }).catch(() => toast("No answer from the server."));
   };
   b.input.oninput = () => setText(b.input.value, b.input);     // also disarms: what is confirmed is what was armed
   b.clear.onclick = () => { if (!sending) setText(""); };
@@ -1126,13 +1135,12 @@ function showSending(s) {
   const now = job ? job.n + ":" + job.running : "none"; if (now === sentSeen) return;
   const first = sentSeen === null; sentSeen = now;
   if (!job) return;
-  const tx = job.how === "tx", why = job.output.split("\n").filter(Boolean).pop() || "";
-  const note = job.running ? `${tx ? "SENDING" : "SIDETONE"}: ${job.text}` : job.ok ? `${tx ? "Sent" : "Sounded, not transmitted"}: ${job.text}`
-    : job.code === 4 ? "CHECK THE RADIO NOW: it may still be transmitting." : job.stop ? `Stopped: ${job.text}` : `NOT sent: ${why}`;
-  for (const el of document.querySelectorAll(".sent")) { el.classList.toggle("bad", job.ok === false); el.textContent = note; }
+  const tx = job.how === "tx", shown = job.shown || job.text, why = job.output.split("\n").filter(Boolean).pop() || "";
+  const note = job.running ? `${tx ? "SENDING" : "SIDETONE"}: ${shown}` : job.ok ? `${tx ? "Sent" : "Sounded, not transmitted"}: ${shown}`
+    : job.code === 4 ? "CHECK THE RADIO NOW: it may still be transmitting." : job.stop ? `Stopped: ${shown}` : `NOT sent: ${why}`;
+  previewing = false; sentNote(note, job.ok === false);
   if (!first && job.ok === false) toast(note);
   if (!first && job.ok && tx && cwText().split(/\s+/).join(" ") === job.text) setText("");
-  turnPages();
 }
 
 // ---- the copy log (decoder.py writes it) ----

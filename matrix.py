@@ -29,6 +29,7 @@ import urllib.request
 from pathlib import Path
 
 import copylog
+import procedure
 
 HERE = Path(__file__).resolve().parent
 IC705 = str(HERE / "ic705.py")
@@ -46,6 +47,7 @@ I copy the CW the radio hears into this room. Commands (from operators; I do not
 !ok        send the assistant's latest hint as it is (operators only; same rules as !tx)
 !sidetone TEXT   sound TEXT on the radio without transmitting (operators only; works with transmit off)
 !stop      stop sending now
+K or BK is added to TEXT that does not hand over; end it with _ if more is to come.
 !status    the radio's frequency, mode and meter
 !help      this
 Anything that does not start with one of these is left alone by the bridge.
@@ -240,12 +242,12 @@ class Bridge:
                 self.hint = hint
             elif not hint or time.monotonic() - hint[1] > 60 * self.cfg["hint_minutes"]:
                 self.say("NOT sent. There is no hint waiting (it is used up, out of date, or something new was received).")
-            elif "<" in hint[0] or ">" in hint[0]:
+            elif procedure.blanks(hint[0]):
                 self.say(f"NOT sent. The hint has a blank to fill in: `{hint[0]}`. Send it yourself with !tx.")
             else:
-                self.say(f"Sending the hint: `{hint[0]}`")
+                self.say(f"Sending the hint: `{hint[2]}`")
                 self.outbox.put(("--tx", hint[0]))
-                self.agent.note(f"The operator approved the hint with !ok, and it was sent on the air: `{hint[0]}`")
+                self.agent.note(f"The operator approved the hint with !ok, and it was sent on the air: `{hint[2]}`")
         elif word == "sidetone":
             if not operator:
                 self.say("Only an operator can do that.")
@@ -283,7 +285,14 @@ class Bridge:
                     self.note("hints", str(e), f"The assistant could not give a hint: {e}")
             if reply:
                 found = re.search(r"Hint:\s*`([^`]+)`", reply)
-                self.hint = (" ".join(found.group(1).split()), time.monotonic()) if found else self.hint
+                if found:       # show it as it will be sent, prosigns and ending included: that is what !ok approves
+                    import ic705
+                    hint = " ".join(found.group(1).split())
+                    will = ic705.check_cw(hint, ic705.load_config())
+                    self.hint = (hint, time.monotonic(), will["text"])
+                    reply = reply[:found.start(1)] + will["text"] + reply[found.end(1):]
+                    if will["warning"]:
+                        reply += f"\nNote: {will['warning']}"
                 if found and self.transmit:
                     reply += "\n!ok sends it as it is."
                 self.say(reply)

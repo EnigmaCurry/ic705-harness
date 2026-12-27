@@ -169,6 +169,28 @@ Code finds it when started in this directory; to have it everywhere, link that
 directory into `~/.claude/skills/`. `AGENTS.md` has the rules for
 agents; `CLAUDE.md` is a link to it, under the name Claude Code looks for.
 
+## Endings, prosigns and identifying
+
+`cw` applies these rules (`procedure.py`), so they hold for the rig page and
+the Matrix room too. What it adds is shown: the page shows the text as it will
+be sent while TRANSMIT waits for CONFIRM, the assistant's hint shows it before you
+approve it with `!ok`, and `!tx` gets it in the bot's reply.
+
+- **A message that does not hand over gets an ending**: `K` if it ends with your
+  own call sign, `BK` otherwise. Nothing is added after `K`, `KN`, `BK`, `SK`,
+  `CL`, `+` (AR), `<AS>`, `73`, `TU`, `E E`, a Roger, `QRL`, `QRZ` or a question
+  mark. End the text with `_` if more is to come: nothing is added, and the `_`
+  is not sent. `auto_end = false` under `[cw]` in `ic705.toml` switches it off.
+- **`BK`, `KN` and `SK` are sent as prosigns**: one character, no gap between the
+  letters. Others can be written `<AR>`, `<AS>`, `<BT>` and `<HH>`. `AR` without
+  the brackets is two letters, as in Arkansas.
+- **A note if you do not identify**: when your call sign is not in the text and
+  was not sent in the last 10 minutes, or the text has `SK` in it. It is only a note:
+  the message is sent. `QRL?` by itself gets none.
+
+The decoder has no sign for BK, KN, SK and AS and writes something else for
+them. In the log of our own sending that does not count as an error.
+
 ## The proper Roger
 
 In `cw` text, `R~` (a word by itself) sends a proper Roger alone, and `R R` sends roger and then a proper Roger: dit, a dah held for
@@ -783,6 +805,9 @@ Measured on this IC-705 on 2026-12-26:
   sidetone "TEST DE AI7XP TEST" came out as `TESTDEAI7XPTEST`; a recorded
   contact decoded from the WAV file with `--tone` set to the pitch the
   station was actually at (460 Hz, not 600).
+- Prosigns by sidetone (`^` before the letters in command 17, no RF): SK, KN, BK
+  and AS measured in the USB audio at 20 wpm with 60 ms, one dit, between all
+  their elements. Not yet sent on the air.
 - The proper Roger by sidetone (`cw "R R TU" --sidetone`, no RF): measured in
   the USB audio as dit 70 ms, dah 2010 ms, dit 70 ms, with the radio staying
   in receive. Not yet sent on the air.

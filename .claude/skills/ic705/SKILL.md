@@ -108,6 +108,11 @@ Offer the restore when done. One plain change the user asked for ("tune to
 3. `cw "TEXT" --tx --json`, once. Report the frequency, power and text it gives back.
    Do not repeat a failed transmission without asking.
 
+`cw` adds an ending to a text that does not hand over (`K` after the station's call sign, otherwise
+`BK`) and sends `BK`, `KN`, `SK` as prosigns, shown as `<BK>`; `<AR>`, `<AS>`, `<BT>`, `<HH>` can be written so. End the
+text with `_` to add nothing. The JSON has `text` as sent, `added` and `warning` (the call sign
+is due): pass a warning on to the user before transmitting.
+
 `R~` as a word is a proper Roger (a very long dah); `R R` is roger and then a
 proper Roger. Power is capped and length limited by `[tx]`; a refusal there is
 the answer, not something to work around.

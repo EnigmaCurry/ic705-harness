@@ -37,6 +37,8 @@ operate the radio with them (`--json`, exit statuses). Python standard library o
   `7.030@CW` is a frequency to tune to, with its mode, and `"tool"` names one of
   `TOOLS` in `rig.html`. `prefixes.json` is made from a CTY release
   (country-files.com): keep its license. `recordings/notes.txt` is the user's.
+- `procedure.py` has the rules for what we send (endings, prosigns, identifying);
+  `cmd_cw` applies them, and the page, the room and the assistant's hints only show the result (`check_cw`).
 - `english.py` has the model say received CW in plain English, for the page and
   the room. It gets no tools: keep that.
 - `civ.py` is the protocol, `audio.py` is PipeWire, `ic705.py` is the command

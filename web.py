@@ -417,7 +417,7 @@ class Rig:
             if self.sending and self.sending["running"]:
                 return False
             n = (self.sending or {"n": 0})["n"] + 1
-            self.sending = {"n": n, "text": text, "how": how, "running": True, "ok": None, "output": ""}
+            self.sending = {"n": n, "text": text, "shown": ic705.check_cw(text, self.cfg)["text"], "how": how, "running": True, "ok": None, "output": ""}
         env = {**os.environ, **({"IC705_PORT": self.port_path} if self.port_path else {})}
 
         def work():
@@ -643,6 +643,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(409, {"error": "the radio is not there"})
             self.rig.wish(kind, name, value)
             return self.send(200, {"ok": True})
+        if self.path == "/api/cw/check":        # sends nothing
+            text = body.get("text") if isinstance(body, dict) else None
+            if not isinstance(text, str) or len(text) > 300:
+                return self.send(400, {"error": "not a text, or too long"})
+            return self.send(200, ic705.check_cw(text, self.rig.cfg))
         if self.path == "/api/cw":
             text, how = (body.get(k) if isinstance(body, dict) else None for k in ("text", "how"))
             if not self.rig.transmit:

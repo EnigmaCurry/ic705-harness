@@ -19,6 +19,7 @@ max_swr = 3.0
 
 # [cw]
 # roger_seconds = 2.0         # how long the dah of a proper Roger is held
+# auto_end = true             # add K (after your call sign) or BK to a message that does not hand over
 
 # ---- the services: ./serve.py runs those that are enabled ----
 

@@ -623,7 +623,7 @@
       },
       {
        "title": "Prosigns",
-       "note": "Sent as one character, with no gap between the letters. In the box for sending, = is BT and + is AR; the others cannot be sent from it.",
+       "note": "Sent as one character, with no gap between the letters. In the box for sending, = is BT and + is AR. BK, KN and SK as words are sent this way; write the others as <AS> and <HH>.",
        "kind": "morse",
        "columns": ["Sign", "Code", "Meaning"],
        "rows": [
@@ -632,6 +632,7 @@
         ["AS", ".-...", "wait"],
         ["KN", "-.--.", "go ahead, only the station called"],
         ["SK", "...-.-", "end of contact"],
+        ["BK", "-...-.-", "back to you, no call signs"],
         ["HH", "........", "error: what was just sent is wrong"]
        ]
       }

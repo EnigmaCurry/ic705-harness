@@ -8,6 +8,7 @@ copy.jsonl    one JSON object a line, written by decoder.py, read by the rig pag
               last line with its `id` is the one that counts.
 decoder.json  what the decoder is doing, written by decoder.py every few seconds
 sending.json  written by `ic705.py cw` while it sends, and when it is done: what it sends
+identified.json  written by `ic705.py cw` when it has sent our call sign on the air: when
 
 Nothing is written if there is no recordings folder, and a failure to write
 never stops what the caller was doing.
@@ -15,6 +16,7 @@ never stops what the caller was doing.
 import difflib
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -121,9 +123,15 @@ def failure():
 
 def misses(sent, text):
     """Which characters of what was sent are not in the copy of it, as positions in `sent`;
-    None if the copy is right. Spaces do not count: the decoder loses and adds them."""
+    None if the copy is right. Spaces do not count: the decoder loses and adds them. Nor do
+    prosigns such as <BK>: the decoder has no sign for them, and writes something else."""
     plain = lambda s: s.upper().replace("<BT>", "=").replace("<AR>", "+")
-    at = [i for i, ch in enumerate(sent) if not ch.isspace()]
+    heard = "".join(plain(text).split())
+    if re.fullmatch("".join(".{0,5}" if p.startswith("<") else re.escape(p)
+                            for p in re.findall(r"<[A-Z]+>|\S", sent.upper())), heard):
+        return None
+    skip = {i for m in re.finditer(r"<[A-Z]+>", sent) for i in range(*m.span())}
+    at = [i for i, ch in enumerate(sent) if not ch.isspace() and i not in skip]
     a, b = [sent[i].upper() for i in at], [ch for ch in plain(text) if not ch.isspace()]
     if a == b:
         return None
@@ -143,6 +151,17 @@ def sending(how, seconds, text="", started=None, complete=False):
     except OSError:
         pass
     return started
+
+
+def identified(now=False):
+    """When `ic705.py cw` last sent our call sign on the air, or 0; with `now`, note that it just did."""
+    target = folder() / "identified.json"
+    try:
+        if now and folder().is_dir():
+            replace(target, json.dumps({"t": time.time()}) + "\n")
+        return float(json.loads(target.read_text())["t"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
 
 
 def last_sending():

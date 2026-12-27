@@ -32,6 +32,7 @@ from pathlib import Path
 import audio
 import civ
 import copylog
+import procedure
 from civ import CivError
 
 HERE = Path(__file__).resolve().parent
@@ -1537,8 +1538,7 @@ def morse_seconds(text, wpm):
     """How long the text takes at standard timing (dot = 1.2 / wpm seconds)."""
     units = 0
     for word in text.split():
-        for ch in word:
-            code = MORSE[ch]
+        for code in [procedure.PROSIGNS[word]] if word in procedure.PROSIGNS else [MORSE[ch] for ch in word]:
             units += sum(1 if c == "." else 3 for c in code) + len(code) - 1 + 3
         units += 4  # a word gap is 7: the 3 after the last letter plus 4
     return units * 1.2 / wpm
@@ -1627,13 +1627,26 @@ def key_parts(r, parts, wpm, check, key, hold):
             key_text(r, text, wpm, check, tail=0 if parts[i + 1:i + 2] == [("roger", "")] else 0.5)
 
 
+def keyer_chunks(text):
+    """The text in parts of at most 30 characters as the radio's keyer takes them, each with how it
+    is written here. The keyer sends what follows a ^ without gaps: <BK> is ^BK, never cut in two."""
+    chunks = [["", ""]]
+    for piece in re.findall(r"<[A-Z]+>|.", text):
+        code = "^" + piece[1:-1] if piece in procedure.PROSIGNS else piece
+        if len(chunks[-1][0]) + len(code) > 30:
+            chunks.append(["", ""])
+        chunks[-1][0] += code
+        chunks[-1][1] += piece
+    return chunks
+
+
 def key_text(r, text, wpm, check, tail=0.5):
     """Hand the text to the radio's keyer, 30 characters at a time, waiting
     while each part is sent. `check` runs a few times a second."""
-    for chunk in (text[i:i + 30] for i in range(0, len(text), 30)):
+    for code, chunk in keyer_chunks(text):
         for attempt in range(20):
             try:
-                r.ask(bytes([0x17]) + chunk.encode(), retries=0)
+                r.ask(bytes([0x17]) + code.encode(), retries=0)
                 break
             except civ.Rejected:
                 time.sleep(0.5)
@@ -1646,12 +1659,20 @@ def key_text(r, text, wpm, check, tail=0.5):
     time.sleep(tail)
 
 
+def check_cw(text, cfg):
+    """What `cw` will make of the text, for the operator to see before it is sent."""
+    text, added = procedure.prepare(text, callsign(cfg), cfg.get("cw", {}).get("auto_end", True))
+    return {"text": text, "added": added, "warning": procedure.warning(text, callsign(cfg))}
+
+
 def cmd_cw(args, cfg):
-    text = " ".join(args.text.upper().split())
-    bad = sorted({ch for word in text.split() if word != "R~" for ch in word if ch not in MORSE})
+    call = callsign(cfg)
+    text, added = procedure.prepare(args.text, call, cfg.get("cw", {}).get("auto_end", True))
+    bad = sorted({ch for word in text.split() if word != "R~" and word not in procedure.PROSIGNS for ch in word if ch not in MORSE})
     if bad or not text:
         sys.exit(f"Cannot send {''.join(bad)!r}. Letters, digits and / ? . , - = + @ only "
-                 "(and R~ as a word by itself: a proper Roger).")
+                 "(and as words by themselves R~, a proper Roger, and prosigns: <AR> <AS> <BK> <BT> <HH> <KN> <SK>; "
+                 "and _ at the end: more to come).")
     if not args.tx and not args.sidetone and not args.dry_run:
         sys.exit("cw needs --tx (on the air), --sidetone (the radio's speaker only, no RF), "
                  "or --dry-run (rehearse a transmission without keying).")
@@ -1668,6 +1689,11 @@ def cmd_cw(args, cfg):
     plain = " ".join(t for kind, t in parts if kind == "text")
     seconds = morse_seconds(plain, wpm) * 1.1 + 2 + rogers * (roger_seconds(wpm, hold) + 1)
     shown = " ".join(t if kind == "text" else f"[proper Roger, {hold:g} s]" for kind, t in parts)
+    warning = None if args.sidetone else procedure.warning(text, call)
+    if added:
+        print(f"Added {added} at the end (_ at the end of the text: more to come, add nothing).", flush=True)
+    if warning:
+        print(f"Note: {warning}", flush=True)
     old_bk = r.func("break-in")
     about = {"how": "sidetone"}
     sent = " ".join(t if kind == "text" else "R~" for kind, t in parts)      # for the copy log
@@ -1700,7 +1726,7 @@ def cmd_cw(args, cfg):
                     r.set_func("break-in", 1)
                 print(f"{wpm:.0f} wpm: {shown}", flush=True)
                 if tx.rehearse:
-                    chunks = sum(len(range(0, len(t), 30)) for kind, t in parts if kind == "text")
+                    chunks = sum(len(keyer_chunks(t)) for kind, t in parts if kind == "text")
                     print(f"Would key {chunks} part(s)" + (f" and {rogers} proper Roger(s) on {key_path}" if rogers else "")
                           + f", about {seconds - 2:.1f} s.")
                     time.sleep(1)
@@ -1708,6 +1734,8 @@ def cmd_cw(args, cfg):
                     started = copylog.sending("tx", seconds + 2, sent)
                     key_parts(r, parts, wpm, lambda: None, tx.key, hold)
                     complete = True
+                    if procedure.has_call(text, call):
+                        copylog.identified(now=True)
     finally:
         if started:
             copylog.sending("tx" if args.tx else "sidetone", 0, sent, started, complete)
@@ -1715,7 +1743,7 @@ def cmd_cw(args, cfg):
             key.close()
         if r.func("break-in") != old_bk:
             r.set_func("break-in", old_bk)
-    return {**about, "text": shown, "wpm": round(wpm)}
+    return {**about, "text": shown, "added": added, "warning": warning, "wpm": round(wpm)}
 
 
 def cmd_ptt(args, cfg):

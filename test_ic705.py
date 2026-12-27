@@ -23,6 +23,7 @@ import copylog
 import decoder
 import ic705
 import matrix
+import procedure
 import web
 
 
@@ -235,7 +236,7 @@ class Harness(unittest.TestCase):
         self.assertIn("does not answer", p.stderr)
 
     def test_json_transmit(self):
-        result, status = self.run_json("cw", "e", "--sidetone", "--wpm", "40")
+        result, status = self.run_json("cw", "e_", "--sidetone", "--wpm", "40")
         self.assertEqual((result["how"], result["text"], status), ("sidetone", "E", 0))
         self.assertEqual(self.run_json("cw", "e", "--dry-run")[0]["how"], "rehearsed")
         self.assertFalse([e for e in self.fake.tx_log if e[0] == "ptt" and e[1]])
@@ -435,7 +436,7 @@ class Harness(unittest.TestCase):
         self.assertIsNone(err, out)
         self.assertIn("Back in receive", out)
         event, text, power = self.fake.tx_log[0]
-        self.assertEqual((event, text), ("cw", "TEST"))
+        self.assertEqual((event, text), ("cw", "TEST ^BK"))
         self.assertLessEqual(power, 26)                       # 10% of 255
         self.assertFalse(self.fake.transmitting)
         self.assertEqual(civ.unbcd(self.fake.store["140a"]), 255)  # power put back
@@ -529,10 +530,58 @@ class Harness(unittest.TestCase):
         self.assertIn("Back in receive", out)
         self.assertFalse(self.fake.transmitting)
 
+    def test_a_message_gets_an_ending(self):
+        for text, sent, added in (
+                ("cq de n0call", "CQ DE N0CALL K", "K"), ("cq de n0call/p", "CQ DE N0CALL/P K", "K"),
+                ("ur 599 in ut", "UR 599 IN UT <BK>", "<BK>"), ("n0call de w1aw", "N0CALL DE W1AW <BK>", "<BK>"),
+                ("tu 73 sk", "TU 73 <SK>", None), ("w1aw de n0call kn", "W1AW DE N0CALL <KN>", None),
+                ("bk ur 599 bk", "<BK> UR 599 <BK>", None), ("ur 599 ar", "UR 599 AR <BK>", "<BK>"),      # Arkansas
+                ("ur 599 <ar>", "UR 599 +", None), ("a <bt> b k", "A = B K", None), ("<as>", "<AS>", None),
+                ("agn?", "AGN?", None), ("qrz", "QRZ", None), ("73 e e", "73 E E", None), ("r r", "R R", None), ("r~", "R~", None),
+                ("name is_", "NAME IS", None), ("name is _", "NAME IS", None), ("_", "", None), ("", "", None)):
+            self.assertEqual(procedure.prepare(text, "N0CALL"), (sent, added), text)
+        self.assertEqual(procedure.prepare("ur 599 bk ut", "N0CALL", auto_end=False), ("UR 599 <BK> UT", None))
+        self.assertEqual(procedure.prepare("test"), ("TEST <BK>", "<BK>"))         # no call sign set
+        self.assertEqual(procedure.blanks("<NAME> <bk> <AR>"), ["<NAME>"])
+        self.assertIn("Cannot send", self.run_cli("cw", "A_B", "--dry-run")[1])
+        self.assertIn("Cannot send", self.run_cli("cw", "<NAME>", "--dry-run")[1])
+
+    def test_prosigns_go_to_the_keyer_as_one_character(self):
+        self.assertEqual(ic705.keyer_chunks("E" * 27 + " <SK>"), [["E" * 27 + " ", "E" * 27 + " "], ["^SK", "<SK>"]])     # not cut in two
+        self.assertAlmostEqual(ic705.morse_seconds("<KN>", 12), ic705.morse_seconds("Y", 12) + 0.2)      # a dit and its gap more, less 2 for a dah
+        self.assertIsNone(self.run_cli("cw", "tu <as> sk", "--sidetone", "--wpm", "40")[1])
+        self.assertEqual(self.fake.keyed, ["TU ^AS ^SK"])
+        self.assertEqual(copylog.last_sending()["text"], "TU <AS> <SK>")
+
+    def test_auto_end_can_be_switched_off(self):
+        with open(os.environ["IC705_CONFIG"], "w") as f:
+            f.write('callsign = "N0CALL"\n[cw]\nauto_end = false\n')
+        self.assertEqual(self.run_json("cw", "e", "--dry-run")[0]["text"], "E")
+
+    def test_identification_is_asked_for(self):
+        with open(os.environ["IC705_CONFIG"], "w") as f:
+            f.write('callsign = "N0CALL"\n')
+        warned = lambda text, how="--dry-run": self.run_json("cw", text, how, "--wpm", "48")[0]["warning"]
+        self.assertIn("last 10 minutes", warned("E"))
+        self.assertIsNone(warned("QRL?"))
+        self.assertIsNone(warned("DE N0CALL"))                      # rehearsed: that did not identify us
+        self.assertIn("last 10 minutes", warned("E"))
+        self.assertIsNone(warned("N0CALL", "--sidetone"))
+        self.assertIn("last 10 minutes", warned("E"))
+        self.assertIsNone(warned("N0CALL", "--tx"))
+        self.assertIsNone(warned("E"))
+        self.assertIn("without your call sign", warned("73 SK"))
+        os.unlink(copylog.folder() / "identified.json")
+        copylog.add(id=1, t=time.time() - 700, kind="tx", text="DE N0CALL", done=True)
+        copylog.add(id=2, t=time.time(), kind="rx", text="N0CALL DE W1AW", done=True)
+        self.assertIn("last 10 minutes", warned("E"))
+        copylog.add(id=3, t=time.time(), kind="tx", text="DEN0 CALL", done=True)     # sent with a key, as it was copied
+        self.assertIsNone(warned("E"))
+
     def test_cw_long_text_goes_in_parts_of_30(self):
         out, err = self.run_cli("cw", "E" * 31, "--tx", "--wpm", "48")
         self.assertIsNone(err, out)
-        self.assertEqual(self.fake.keyed, ["E" * 30, "E"])
+        self.assertEqual(self.fake.keyed, ["E" * 30, "E ^BK"])
         self.assertFalse(self.fake.transmitting)
 
     def test_killed_harness_leaves_radio_in_receive(self):
@@ -842,6 +891,9 @@ class WebPage(unittest.TestCase):
         self.assertFalse(json.loads(self.get("/api/info")[1])["transmit"])
         self.assertEqual(act("/api/cw", text="CQ", how="tx"), 403)              # off unless switched on
         self.assertEqual(act("/api/cw", text="CQ", how="sidetone"), 403)
+        status, body = self.get("/api/cw/check", {"X-Rig": "1"}, b'{"text": "ur 599"}')     # only says what would be sent
+        self.assertEqual((status, json.loads(body)), (200, {"text": "UR 599 <BK>", "added": "<BK>", "warning": None}))
+        self.assertEqual(act("/api/cw/check", text=5), 400)
         self.rig.transmit = True
         self.assertEqual(self.get("/api/cw", data=json.dumps({"text": "CQ", "how": "tx"}).encode())[0], 403)     # no X-Rig header
         for text, how in (("", "tx"), ("CQ", "ptt"), ("CQ", None), (5, "tx"), ("E" * 301, "tx")):
@@ -851,7 +903,8 @@ class WebPage(unittest.TestCase):
         self.assertEqual(act("/api/cw", text="AGAIN", how="tx"), 409)           # one at a time
         s = self.state(lambda s: s["sending"] and not s["sending"]["running"])["sending"]
         self.assertTrue(s["ok"], s["output"])
-        self.assertEqual("".join(self.fake.keyed), "CQ DE TEST")
+        self.assertEqual("".join(self.fake.keyed), "CQ DE TEST ^BK")
+        self.assertEqual(s["shown"], "CQ DE TEST <BK>")
         self.assertLessEqual(max(power for _, _, power in self.fake.tx_log), 26)      # capped at 10%
         self.assertEqual(self.fake.store["140a"], civ.bcd(255, 2))                  # and put back
         self.assertFalse(self.fake.transmitting)
@@ -1245,7 +1298,8 @@ class MatrixBridge(unittest.TestCase):
         self.home.incoming.append(("@op:test", "this is just chat, not for the radio"))
         self.home.incoming.append(("@op:test", "!tx cq de test"))
         self.said(lambda s: any(x.startswith("Sent.") for x in s))
-        self.assertEqual("".join(self.fake.keyed), "CQ DE TEST")
+        self.assertEqual("".join(self.fake.keyed), "CQ DE TEST ^BK")
+        self.assertTrue(any("Added <BK>" in x for x in self.home.said))
         self.assertFalse(self.fake.transmitting)
         self.assertNotIn("OLD", "".join(self.fake.keyed))      # nothing from before the bot started
 
@@ -1263,7 +1317,7 @@ class MatrixBridge(unittest.TestCase):
         self.home.incoming.append(("@stranger:test", "!sidetone nope"))      # not an operator: ignored
         self.home.incoming.append(("@op:test", "!sidetone test"))
         self.said(lambda s: any(x.startswith("Sounded, not transmitted.") for x in s))
-        self.assertEqual("".join(self.fake.keyed), "TEST")
+        self.assertEqual("".join(self.fake.keyed), "TEST ^BK")
         self.assertTrue(any("Sidetone only" in x for x in self.home.said))
         self.assertFalse(any(x.startswith("TX on") or "\nTX on" in x for x in self.home.said))
         self.assertFalse(self.fake.transmitting)
@@ -1477,6 +1531,19 @@ class MatrixBridge(unittest.TestCase):
         self.said(lambda s: any("has a blank to fill in" in x for x in s))
         self.assertEqual("".join(self.fake.keyed), "W1AW DE AI7XP K")
 
+    def test_a_hint_shows_the_ending_that_ok_will_send(self):
+        model = FakeModel("Hint: `r ur 599 sk`\nA report.", "Hint: `ur 599`\nA report.", "Hint: `name is_`\nMore to come.")
+        self.start(transmit=True, agent=model.settings())
+        for ask, shown, keyed in (("one", "R UR 599 <SK>", "R UR 599 ^SK"), ("two", "UR 599 <BK>", "UR 599 ^BK"), ("three", "NAME IS", "NAME IS")):
+            self.fake.keyed.clear()
+            self.home.incoming.append(("@op:test", f"@bot {ask}?"))
+            self.said(lambda s: any(x.startswith(f"Hint: `{shown}`") for x in s))
+            self.assertEqual(self.fake.keyed, [])
+            sent = sum(x.startswith("Sent.") for x in self.home.said)
+            self.home.incoming.append(("@op:test", "!ok"))
+            self.said(lambda s: f"Sending the hint: `{shown}`" in s and sum(x.startswith("Sent.") for x in s) > sent)
+            self.assertEqual("".join(self.fake.keyed), keyed)
+
     def test_ok_does_nothing_with_transmit_off(self):
         model = FakeModel("Hint: `W1AW DE AI7XP K`\nThey called CQ.")
         self.start(transmit=False, agent=model.settings())
@@ -1504,6 +1571,9 @@ class MatrixBridge(unittest.TestCase):
         self.assertIsNone(copylog.misses("QRL? DE AI7XP", "QRL?DE AI7 XP"))      # spaces do not count
         self.assertIsNone(copylog.misses("A = B +", "A <BT> B <AR>"))
         self.assertEqual(copylog.misses("QRL? DE AI7XP", "RL? DE AI7XP"), [0])
+        self.assertIsNone(copylog.misses("UR 599 <BK>", "UR 599 ="))             # the decoder has no sign for BK
+        self.assertIsNone(copylog.misses("UR 599 <BK>", "UR 599"))
+        self.assertEqual(copylog.misses("UR 599 <BK>", "R 599 ="), [0])
         self.assertEqual(copylog.misses("QRL?", ""), [0, 1, 2, 3])
         self.assertEqual(copylog.misses("TEST", "TESTE"), [])                    # something added
         self.assertEqual(copylog.misses("CQ DE W1AW", "CQ DE W1EW"), [8])
