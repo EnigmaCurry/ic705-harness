@@ -1107,8 +1107,8 @@ class MatrixBridge(unittest.TestCase):
         threading.Thread(target=self.bridge.run, daemon=True).start()
         if self.decoder.cfg["command"]:
             threading.Thread(target=self.decoder.run, daemon=True).start()
-        self.said(lambda s: any("CW bridge is up" in x for x in s))
-        time.sleep(0.2)             # past the first sync, which only marks where to start
+        self.assertTrue(self.bridge.listening.wait(20))     # past the first sync, which only marks where to start
+        self.assertFalse(any("bridge" in x for x in self.home.said))        # a restart is not news
 
     def said(self, until, seconds=20):
         end = time.monotonic() + seconds

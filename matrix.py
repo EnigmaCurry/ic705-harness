@@ -157,6 +157,7 @@ class Bridge:
         self.outbox = queue.Queue()     # text to key, one transmission at a time
         self.states = {}                # what the room was last told about the decoder and the radio
         self.stopping = threading.Event()
+        self.listening = threading.Event()      # set once it hears the room (which is not told of every start)
         self.agent = None               # the assistant, if [agent] is filled in
         self.asks = queue.Queue()       # for it: ("chat", who, text) and ("cw", where, text)
         self.hint = None                # (text, when): its latest suggestion, which an operator's !ok sends
@@ -419,8 +420,6 @@ class Bridge:
             print(f"assistant: {self.agent.cfg['model']} at {self.agent.cfg['base_url']}", flush=True)
         for job in jobs:
             threading.Thread(target=job, daemon=True).start()
-        self.say("CW bridge is up. " + ("Operators can send with !tx TEXT." if self.transmit else "Transmit is off.")
-                 + " !help for commands.")
         since, wait = None, 1
         try:
             while not self.stopping.is_set():
@@ -428,6 +427,7 @@ class Bridge:
                     first = since is None
                     since, messages = self.matrix.sync(since, self.room)
                     wait = 1
+                    self.listening.set()
                     for sender, text, mentions in ([] if first else messages):    # nothing from before the bot started
                         self.on_message(sender, text, mentions)
                 except MatrixError as e:
