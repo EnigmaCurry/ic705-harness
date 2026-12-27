@@ -165,7 +165,8 @@ The page can do two things besides watch:
   own screen, which hides the memory name there; switching SCOPE off puts the
   radio's screen back as it was.
 - **LOAD** on a preset (press, then press CONFIRM) runs
-  `ic705.py preset restore NAME` and shows what it did.
+  `ic705.py preset restore NAME`. Click the result line to see what it did; it
+  opens by itself only when the restore failed.
 
 It cannot transmit. It listens on this machine only, and refuses requests
 that do not come from its own page, so another web site open in the same

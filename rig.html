@@ -115,9 +115,10 @@
   .btn:hover { background: #2a1f0a; }
   .btn.arm { color: #170700; background: var(--amber); border-color: #ffd58a; }
   .btn:disabled { opacity: .35; cursor: default; }
-  #job { margin-top: 12px; padding: 10px 12px; font-size: 11px; line-height: 1.5; white-space: pre-wrap; max-height: 200px;
-    overflow: auto; color: var(--green); display: none; }
+  #job { margin-top: 12px; padding: 10px 12px; font-size: 11px; line-height: 1.5; color: var(--green); display: none; }
   #job.bad { color: var(--red); }
+  #job summary { cursor: pointer; }
+  #jobout { margin-top: 8px; white-space: pre-wrap; max-height: 200px; overflow: auto; }
   .mem { display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid #1c2227; font-size: 12px; }
   .mem b { color: var(--amber); }
   .mem span:empty::after { content: "—"; color: #33424b; }
@@ -189,7 +190,7 @@
   <section class="panel presets">
     <span class="label">Presets · load the whole radio state</span>
     <div id="presets"></div>
-    <div class="glass" id="job"></div>
+    <details class="glass" id="job"><summary id="jobhead"></summary><div id="jobout"></div></details>
   </section>
 
   <section class="panel keyer">
@@ -337,11 +338,16 @@ function drawPresets(list) {
     post("/api/preset/restore", {name: b.dataset.name});
   });
 }
+let jobSeen = "";
 function showJob(job) {
-  const el = $("job"); if (!job) { el.style.display = "none"; return; }
-  el.style.display = "block"; el.classList.toggle("bad", job.ok === false);
-  el.textContent = job.running ? `Restoring ${job.name} …` : `${job.name}: ${job.ok ? "restored" : "FAILED"}\n${job.output}`;
+  const el = $("job"); if (!job) { el.style.display = "none"; jobSeen = ""; return; }
   document.querySelectorAll(".btn").forEach(b => b.disabled = job.running);
+  const now = JSON.stringify(job); if (now === jobSeen) return;   // leave it as the user opened or closed it
+  jobSeen = now;
+  el.style.display = "block"; el.classList.toggle("bad", job.ok === false);
+  $("jobhead").textContent = job.running ? `Restoring ${job.name} …` : `${job.name}: ${job.ok ? "restored" : "FAILED"}`;
+  $("jobout").textContent = job.output;
+  el.open = job.ok === false;     // opens by itself only for an error
   if (jobRunning && !job.running) loadInfo();
   jobRunning = job.running;
 }
