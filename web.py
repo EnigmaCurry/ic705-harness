@@ -26,6 +26,13 @@ import ic705
 from civ import CivError
 
 HERE = Path(__file__).resolve().parent
+APP_FILES = {               # what makes the page installable as an app
+    "/manifest.webmanifest": "application/manifest+json",
+    "/sw.js": "text/javascript",
+    "/icon.svg": "image/svg+xml",
+    "/icon-192.png": "image/png",
+    "/icon-512.png": "image/png",
+}
 BREAK_IN = {0: "OFF", 1: "SEMI", 2: "FULL"}
 AGC = {1: "FAST", 2: "MID", 3: "SLOW"}
 
@@ -291,6 +298,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "local use only"})
         if self.path.split("?")[0] == "/":
             return self.send(200, (HERE / "rig.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path in APP_FILES:
+            return self.send(200, (HERE / "pwa" / self.path[1:]).read_bytes(), APP_FILES[self.path])
         if self.path == "/api/info":
             cfg = self.rig.cfg
             return self.send(200, {"callsign": ic705.callsign(cfg), "tx_limits": cfg["tx"],

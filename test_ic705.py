@@ -720,6 +720,18 @@ class WebPage(unittest.TestCase):
         self.assertEqual(self.get("/api/preset/restore", headers={"X-Rig": "1"},
                                   data=json.dumps({"name": "../ic705"}).encode())[0], 404)
 
+    def test_page_can_be_installed_as_an_app(self):
+        self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])
+        status, manifest = self.get("/manifest.webmanifest")
+        self.assertEqual(status, 200)
+        for icon in json.loads(manifest)["icons"]:
+            status, png = self.get(icon["src"])
+            self.assertEqual((status, png[:4]), (200, b"\x89PNG"))
+            size = int.from_bytes(png[16:20], "big")
+            self.assertEqual(icon["sizes"], f"{size}x{size}")
+        self.assertEqual(self.get("/sw.js")[0], 200)
+        self.assertEqual(self.get("/../ic705.toml")[0], 404)
+
     def test_page_opens_from_the_network(self):
         # 127.0.0.2 stands in for this machine's address on its network
         server = web.ThreadingHTTPServer(("0.0.0.0", 0), web.Handler)

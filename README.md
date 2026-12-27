@@ -186,6 +186,15 @@ scope, so do that only on a network you trust. A firewall on this machine must
 let port 7050 in. To open the page by a name instead of an address, list the
 name under `names` in `[web]`.
 
+The page can be installed as an app (a PWA): its own icon, and no browser bars.
+On an iPhone or iPad use Share, Add to Home Screen. Chrome on Android installs
+apps only from `https` addresses, so either put the page behind an https proxy
+(and list its name under `names` in `[web]`), or, on that phone only, add
+`http://ADDRESS:7050` to `chrome://flags/#unsafely-treat-insecure-origin-as-secure`,
+enable it, and relaunch Chrome. Over https the app also opens while the server
+is unreachable, says NO SERVER, and goes live when it is back. The app's files
+are in `pwa/`.
+
 To run it all the time (it is not part of the container):
 
 ```

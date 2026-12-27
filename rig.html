@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>IC-705 rig</title>
+<meta name="theme-color" content="#07090b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IC-705">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <style>
   :root {
     --bg: #07090b; --panel: #14181c; --panel-hi: #1c2227; --edge: #2a3138; --ink: #c9d3da; --dim: #6c7a86;
@@ -545,16 +553,25 @@ function drawFacts() {
   turnPages();
 }
 function loadInfo() {
-  fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; facts.tx = info.tx_limits; drawPresets(info.presets); drawFacts(); });
+  fetch("/api/info").then(r => r.json()).then(info => { $("call").textContent = info.callsign || "NO CALL"; facts.tx = info.tx_limits; drawPresets(info.presets); drawFacts(); }).catch(() => {});
 }
 setInterval(() => { $("utc").textContent = new Date().toISOString().slice(11, 19); }, 250);
 loadInfo(); showFreq(null);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});     // (only over https, or on this machine)
 if (location.search.includes("once")) {          // one reading, no live stream: for screenshots
   fetch("/api/state").then(r => r.json()).then(render);
 } else {
-  const events = new EventSource("/api/events");
-  events.onmessage = e => render(JSON.parse(e.data));
-  events.onerror = () => { $("link").textContent = "NO SERVER"; $("linkled").className = "led on red"; document.body.classList.add("offline"); };
+  let lost = false;
+  (function listen() {
+    const events = new EventSource("/api/events");
+    events.onmessage = e => render(JSON.parse(e.data));
+    events.onopen = () => { if (lost) { lost = false; loadInfo(); } };       // back: what was missed, too
+    events.onerror = () => {
+      lost = true;
+      $("link").textContent = "NO SERVER"; $("linkled").className = "led on red"; document.body.classList.add("offline");
+      if (events.readyState === EventSource.CLOSED) setTimeout(listen, 5000);     // the browser gave up: we do not
+    };
+  })();
 }
 </script>
 </body>
