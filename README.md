@@ -107,7 +107,7 @@ Then:
 
 ## The proper Roger
 
-In `cw` text, `R R` sends roger and then a proper Roger: dit, a dah held for
+In `cw` text, `R~` (a word by itself) sends a proper Roger alone, and `R R` sends roger and then a proper Roger: dit, a dah held for
 two seconds, dit. The second of two words that are just `R` becomes one, so
 `./ic705.py cw "R R TU 73" --tx` sends R, the proper Roger, then TU 73. The
 Matrix bridge passes text straight to `cw`, so it works from the room too.

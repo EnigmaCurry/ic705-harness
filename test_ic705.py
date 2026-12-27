@@ -343,6 +343,10 @@ class Harness(unittest.TestCase):
         self.assertEqual(ic705.split_rogers("R R TU 73"), [("text", "R"), ("roger", ""), ("text", "TU 73")])
         self.assertEqual(ic705.split_rogers("R R R R"), [("text", "R"), ("roger", ""), ("text", "R"), ("roger", "")])
         self.assertEqual(ic705.split_rogers("CQ R"), [("text", "CQ R")])
+        self.assertEqual(ic705.split_rogers("R~ TU"), [("roger", ""), ("text", "TU")])
+        self.assertEqual(ic705.split_rogers("TU R~ R~"), [("text", "TU"), ("roger", ""), ("roger", "")])
+        self.assertEqual(ic705.split_rogers("R R~"), [("text", "R"), ("roger", "")])
+        self.assertIn("Cannot send '~'", self.run_cli("cw", "TU~ R", "--dry-run")[1])
         self.assertEqual(ic705.split_rogers("RR R"), [("text", "RR R")])
         events = []
 

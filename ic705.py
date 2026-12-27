@@ -1450,11 +1450,13 @@ def key_port_path(args, cfg):
 def split_rogers(text):
     """`R R` is roger, then a proper Roger: di daaaaaaaaaaah dit. Returns the text in
     parts, [("text", "TU R"), ("roger", ""), ("text", "73")]: the second R of each
-    pair of words that are just R becomes a proper Roger."""
+    pair of words that are just R becomes a proper Roger. `R~` is a proper Roger by itself."""
     parts, words, last_plain_r = [], [], False
     for word in text.split():
-        if word == "R" and last_plain_r:
-            parts += [("text", " ".join(words)), ("roger", "")]
+        if word == "R~" or (word == "R" and last_plain_r):
+            if words:
+                parts.append(("text", " ".join(words)))
+            parts.append(("roger", ""))
             words, last_plain_r = [], False
         else:
             words.append(word)
@@ -1514,9 +1516,10 @@ def key_text(r, text, wpm, check, tail=0.5):
 
 def cmd_cw(args, cfg):
     text = " ".join(args.text.upper().split())
-    bad = sorted({ch for ch in text if ch != " " and ch not in MORSE})
+    bad = sorted({ch for word in text.split() if word != "R~" for ch in word if ch not in MORSE})
     if bad or not text:
-        sys.exit(f"Cannot send {''.join(bad)!r}. Letters, digits and / ? . , - = + @ only.")
+        sys.exit(f"Cannot send {''.join(bad)!r}. Letters, digits and / ? . , - = + @ only "
+                 "(and R~ as a word by itself: a proper Roger).")
     if not args.tx and not args.sidetone and not args.dry_run:
         sys.exit("cw needs --tx (on the air), --sidetone (the radio's speaker only, no RF), "
                  "or --dry-run (rehearse a transmission without keying).")
@@ -1710,7 +1713,7 @@ def main(argv=None):
     sp.add_argument("--csv")
     sp.add_argument("--dump", action="store_true", help="print the raw scope frames")
 
-    sp = add("cw", cmd_cw, "send Morse with the radio's keyer (R R sends roger, then a proper Roger)")
+    sp = add("cw", cmd_cw, "send Morse with the radio's keyer (R R sends roger, then a proper Roger; R~ a proper Roger alone)")
     sp.add_argument("text")
     sp.add_argument("--wpm", type=float)
     sp.add_argument("--sidetone", action="store_true", help="sound it on the radio without transmitting")

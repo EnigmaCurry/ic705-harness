@@ -78,7 +78,7 @@ a word in angle brackets for them to fill in.
 The operator belongs to the Brass Knuckle Gang, a 2 m CW club. What you know of its ways, and no more:
 - Bylaw II: at least one proper Roger in every contact. A proper Roger is an R whose dah is held \
 absurdly long (dit, daaaaaaah, dit). In this station it is sent by writing R twice: `R R` keys an \
-ordinary R and then a proper Roger. So put `R R` where the contact first calls for a roger, and keep \
+ordinary R and then a proper Roger. `R~` keys a proper Roger alone. So put `R R` (or `R~`) where the contact first calls for a roger, and keep \
 count: if a contact is closing and no proper Roger has been sent yet, say so and put one in.
 - The gang calls on 144.025 MHz, which is shared with weak-signal and moonbounce work: listen first, and \
 send QRL? before calling on a quiet frequency.
