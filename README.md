@@ -442,7 +442,7 @@ A bot that joins one Matrix room and bridges it to CW:
 Nothing else typed in the room is sent, so the room can be used for
 conversation, including with an agent that controls the radio. The bot only
 acts on its own commands: `!tx TEXT`, `!sidetone TEXT`, `!stop` (stop sending
-now), `!status` and `!help`.
+now), `!delete`, `!status` and `!help`.
 
 The bot answers only the `operators` named in `[matrix]`. Anyone else in
 the room is ignored entirely: no commands (not even `!help`), no refusals,
@@ -457,6 +457,23 @@ Two things guard `!tx`. `transmit` in `[matrix]` is the master switch:
 while it is `false`, `!tx` is refused for everyone and nothing in the room can
 change that. With it `true`, only the Matrix IDs under `operators` can use
 `!tx`. Messages from before the bot started are never acted on.
+
+`!delete` deletes the bot's own messages, some or all:
+
+```
+!delete 10                       its last ten
+!delete since 9:40               since then today (also 9:40pm, yesterday 21:15, 2026-12-27 9:40)
+!delete since 9:40 until 13:00
+!delete all
+```
+
+It first says how many that is, with the first and the last of them, and
+deletes nothing until an operator answers `!delete yes` (within 5 minutes).
+They are gone for everyone and cannot be brought back. `!delete stop` stops it
+part way. The edits by which a message was filled in are deleted too, as
+they hold its text; a homeserver that limits how fast a bot may act makes a
+long deletion slow. Other people's messages, and the copy log that the rig page
+shows (`recordings/copy.jsonl`), are not touched.
 
 The room is not told each time the bridge starts, only of what goes wrong: the
 decoder stopping, the radio switched off or unplugged, a message that was not

@@ -12,6 +12,7 @@ alone (they are for the people there, or an agent). The room must not be
 encrypted. Settings are in [matrix] of ic705.toml.
 """
 import argparse
+import datetime
 import html
 import json
 import os
@@ -48,6 +49,7 @@ I copy the CW the radio hears into this room. Commands (from operators; I do not
 !sidetone TEXT   sound TEXT on the radio without transmitting (operators only; works with transmit off)
 !stop      stop sending now
 K or BK is added to TEXT that does not hand over; end it with _ if more is to come.
+!delete 10 | since 9:40 | since 9:40 until 13:00 | all   delete my own messages: shows which, and waits for !delete yes
 !status    the radio's frequency, mode and meter
 !help      this
 Anything that does not start with one of these is left alone by the bridge.
@@ -57,6 +59,33 @@ addresses it by its @ name, and offers a hint when CW has been received."""
 
 class MatrixError(Exception):
     pass
+
+
+class TooOften(MatrixError):
+    def __init__(self, text, seconds):
+        super().__init__(text)
+        self.seconds = seconds
+
+
+def when(text, now=None):
+    """A local time an operator typed, as a timestamp: 9:40, 9:40pm, yesterday 21:15, 2026-12-27 9:40, 2026-12-27.
+    A time alone is today's. None if it is not a time."""
+    m = re.fullmatch(r"(?:(today|yesterday|\d{4}-\d\d-\d\d)[ T]?)?\s*(?:(\d{1,2}):(\d\d)\s*(am|pm)?)?", text.strip().lower())
+    if not m or not m.group(0):
+        return None
+    day, hour, minute, half = m.groups()
+    today = datetime.datetime.fromtimestamp(now or time.time()).date()
+    try:
+        date = (today if day in (None, "today") else today - datetime.timedelta(days=1) if day == "yesterday"
+                else datetime.date.fromisoformat(day))
+        hour, minute = int(hour or 0), int(minute or 0)
+        if half:
+            if not 1 <= hour <= 12:
+                return None
+            hour = hour % 12 + 12 * (half == "pm")
+        return datetime.datetime.combine(date, datetime.time(hour, minute)).timestamp()
+    except ValueError:
+        return None
 
 
 def load_config():
@@ -79,6 +108,16 @@ class Matrix:
         self.txn = 0
 
     def call(self, method, path, body=None, wait=30, **query):
+        """One request; when the server says we ask too often, wait as long as it says and ask again."""
+        for _ in range(10):
+            try:
+                return self.request(method, path, body, wait, **query)
+            except TooOften as e:
+                error = e
+                time.sleep(min(30, max(0.05, e.seconds)))
+        raise error
+
+    def request(self, method, path, body, wait, **query):
         url = self.base + path + ("?" + urllib.parse.urlencode(query) if query else "")
         req = urllib.request.Request(
             url, method=method, data=None if body is None else json.dumps(body).encode(),
@@ -88,9 +127,13 @@ class Matrix:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             try:
-                detail = json.loads(e.read()).get("error", "")
-            except ValueError:
-                detail = ""
+                said = json.loads(e.read())
+                detail = said.get("error", "")
+            except (ValueError, AttributeError):
+                said, detail = {}, ""
+            if e.code == 429:
+                pause = said.get("retry_after_ms")
+                raise TooOften(f"429 {detail or e.reason}", pause / 1000 if isinstance(pause, (int, float)) else 5) from None
             raise MatrixError(f"{e.code} {detail or e.reason}") from None
         except (urllib.error.URLError, OSError, ValueError) as e:
             raise MatrixError(str(getattr(e, "reason", e))) from None
@@ -124,6 +167,43 @@ class Matrix:
                        "m.relates_to": {"rel_type": "m.replace", "event_id": edit}}
         return self.call("PUT", f"/rooms/{urllib.parse.quote(room_id, safe='')}/send/m.room.message/"
                                 f"ic705-{os.getpid()}-{int(time.time())}-{self.txn}", content).get("event_id")
+
+    def mine(self, room_id, me, start=0.0, until=None, last=None):
+        """The messages `me` posted from `start` to `until` (timestamps), or the `last` so many, newest
+        first: [(id, when, text)], and the ids of the edits of those. An edit is an event of its own that
+        holds the text too. Edits left over from messages deleted before are included."""
+        only = json.dumps({"types": ["m.room.message"], "senders": [me]})
+        found, edits, gone, token, latest = [], [], set(), {}, {}
+        while True:
+            reply = self.call("GET", f"/rooms/{urllib.parse.quote(room_id, safe='')}/messages", dir="b", limit=100, filter=only, **token)
+            for e in reply.get("chunk", []):
+                if e.get("type") != "m.room.message" or e.get("sender") != me:
+                    continue
+                at, c = e.get("origin_server_ts", 0) / 1000, e.get("content") or {}
+                if at < start or (last is not None and len(found) >= last):
+                    reply = {}              # (an edit is newer than its message, so those have all been seen)
+                    break
+                relates = c.get("m.relates_to") or {}
+                if relates.get("rel_type") == "m.replace":
+                    edits.append((e["event_id"], relates.get("event_id")))
+                    latest.setdefault(relates.get("event_id"), str((c.get("m.new_content") or {}).get("body", "")))
+                elif until is not None and at > until:
+                    continue
+                elif not c:
+                    gone.add(e["event_id"])         # deleted already
+                else:
+                    found.append((e["event_id"], at, latest.get(e["event_id"]) or str(c.get("body", ""))))
+            if not reply.get("end") or reply["end"] == token.get("from"):
+                break
+            token = {"from": reply["end"]}
+        gone |= {event for event, _, _ in found}
+        return found, [event for event, of in edits if of in gone]
+
+    def delete(self, room_id, event):
+        """Delete ("redact") a message or an edit, for everyone and for good."""
+        self.txn += 1
+        self.call("PUT", f"/rooms/{urllib.parse.quote(room_id, safe='')}/redact/{urllib.parse.quote(event, safe='')}/"
+                         f"ic705-{os.getpid()}-{int(time.time())}-{self.txn}", {})
 
     def sync(self, since, room_id, timeout_ms=25000):
         """Returns (next token, [(sender, text, [user IDs it mentions]), ...]) for new text messages in the room."""
@@ -164,6 +244,10 @@ class Bridge:
         self.agent = None               # the assistant, if [agent] is filled in
         self.asks = queue.Queue()       # for it: ("chat", who, text) and ("cw", where, text)
         self.meanings = queue.Queue()   # received CW to say in English: (its entry, the message to add it to)
+        self.deletions = queue.Queue()  # what operators said after !delete
+        self.deletion = None            # what !delete yes would delete: (when it was shown, the range, the ids, the message that shows it)
+        self.deleted = set()            # messages that are not to be edited any more
+        self.stop_deleting = threading.Event()
         self.hint = None                # (text, when): its latest suggestion, which an operator's !ok sends
         import agent
         if {**agent.DEFAULTS, **cfg.get("agent", {})}["base_url"]:
@@ -178,7 +262,7 @@ class Bridge:
     def say(self, text, notice=True, html=None):
         print(text, flush=True)         # the service's log shows what the room was told
         try:
-            self.matrix.say(self.room, text, notice, html)
+            return self.matrix.say(self.room, text, notice, html)
         except MatrixError as e:
             print(f"Could not post to the room: {e}", file=sys.stderr)
 
@@ -220,6 +304,10 @@ class Bridge:
                 self.say("Stopped.")
             else:
                 self.say("Only an operator can do that.")
+        elif word == "delete":
+            if rest.lower() == "stop":
+                self.stop_deleting.set()
+            self.deletions.put(rest.lower())
         elif word == "tx":
             if not self.transmit:
                 self.say("NOT sent. Transmitting from this room is switched off (transmit = false in [matrix] of ic705.toml).")
@@ -255,6 +343,84 @@ class Bridge:
                 self.say("!sidetone TEXT sounds TEXT on the radio without transmitting.")
             else:
                 self.outbox.put(("--sidetone", rest))
+
+    def deleter(self):
+        """Do what operators ask with !delete, one after the other, while the bridge goes on."""
+        while not self.stopping.is_set():
+            try:
+                rest = self.deletions.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                self.delete(rest)
+            except MatrixError as e:
+                self.say(f"Could not delete: {e}")
+
+    def delete(self, rest):
+        """!delete: first show what would go, then, on !delete yes, delete it. Only the bot's own messages."""
+        if rest == "yes":
+            return self.delete_shown()
+        self.deletion = None                # only the latest that was shown can be confirmed
+        if rest in ("no", "stop"):
+            self.say("Nothing more will be deleted.")
+            return
+        now = time.time()
+        span = {"until": now}
+        m = re.fullmatch(r"since\s+(.+?)(?:\s+until\s+(.+))?", rest)
+        if re.fullmatch(r"[1-9]\d{0,5}", rest):
+            span["last"] = int(rest)
+        elif m:
+            span["start"] = when(m.group(1), now)
+            if m.group(2):
+                span["until"] = when(m.group(2), now)
+            if None in span.values():
+                self.say("I do not understand that time. Write 9:40, 9:40pm, yesterday 21:15 or 2026-12-27 9:40.")
+                return
+            if span["start"] > now or span["start"] >= span["until"]:
+                self.say("Nothing to delete: that time has not come yet, or it ends before it begins. A time alone is today's.")
+                return
+            span["until"] = min(now, span["until"])
+        elif rest != "all":
+            self.say("!delete 10 (my last ten messages), !delete since 9:40, !delete since 9:40 until 13:00, or !delete all. "
+                     "I show what would go, and delete it on !delete yes.")
+            return
+        found, edits = self.matrix.mine(self.room, self.me, **span)
+        if not found and not edits:
+            self.say("I have no messages there to delete.")
+            return
+        clock = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+        short = lambda text: text if len(text) <= 80 else text[:79] + "…"
+        lines = [f"This would delete {len(found)} of my messages" + (f" (and {len(edits)} edits of them)" if edits else "") + ", for good:"]
+        ends = found[::-1] if len(found) <= 2 else [found[-1], found[0]]
+        lines += [f"{name}{clock(at)}  {short(' '.join(text.split()))}"
+                  for name, (_, at, text) in zip(("first: ", "last: "), ends)]
+        lines.append("!delete yes does it, within 5 minutes. Messages of others stay.")
+        event = self.say("\n".join(lines))
+        if event:
+            # the range is fixed now, as ids: what is posted meanwhile is not in it
+            self.deletion = (time.monotonic(), [i for i, _, _ in found], edits, span, event)
+
+    def delete_shown(self):
+        shown, self.deletion = self.deletion, None
+        if not shown or time.monotonic() - shown[0] > 300:
+            self.say("Nothing deleted: say first what to delete, for example !delete since 9:40.")
+            return
+        _, ids, edits, span, event = shown
+        self.stop_deleting.clear()
+        self.deleted.update(ids)            # no more edits of these
+        edits = list(dict.fromkeys(edits + self.matrix.mine(self.room, self.me, **span)[1]))    # with those made since it was shown
+        done = 0
+        try:
+            for i in [*ids, *edits]:        # the messages first, so that the room is soon clear
+                if self.stop_deleting.is_set() or self.stopping.is_set():
+                    break
+                self.matrix.delete(self.room, i)
+                done += 1
+            self.matrix.delete(self.room, event)
+        finally:
+            n = min(done, len(ids))
+            self.say(f"Deleted {n} of my messages." if done == len(ids) + len(edits) else
+                     f"Stopped: deleted {n} of {len(ids)} messages and {done - n} of {len(edits)} edits.")
 
     def assistant(self):
         """Answer operators, and offer a hint when CW has been received."""
@@ -447,6 +613,8 @@ class Bridge:
         if english:
             plain += f"\nIn English: {english}"
             rich += f"<br><em>In English: {html.escape(english)}</em>"
+        if edit in self.deleted:
+            return None
         print(plain, flush=True)
         try:
             return self.matrix.say(self.room, plain, False, rich, edit)
@@ -467,7 +635,7 @@ class Bridge:
         self.connect()
         print(f"{self.me} in {self.room}; transmit {'on' if self.transmit else 'off'}; "
               f"operators: {', '.join(self.cfg['operators']) or 'none'}", flush=True)
-        jobs = [self.sender, self.relay, self.watch_decoder]
+        jobs = [self.sender, self.relay, self.watch_decoder, self.deleter]
         if self.cfg.get("radio_notices", True):
             jobs.append(self.power)
         if self.agent:

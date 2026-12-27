@@ -1165,6 +1165,7 @@ class FakeHomeserver:
     def __init__(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         self.said, self.incoming, self.batch, self.edits = [], [], 0, []
+        self.events, self.busy = [], 0          # everything in the room, oldest first; how many requests to refuse as too many
         home = self
 
         class H(BaseHTTPRequestHandler):
@@ -1186,6 +1187,11 @@ class FakeHomeserver:
                     return self.reply(200, {"user_id": "@bot:test"})
                 if path.endswith("/state/m.room.encryption"):
                     return self.reply(404, {"error": "not found"})
+                if path.endswith("/messages"):          # newest first, three at a time
+                    import urllib.parse
+                    query = dict(urllib.parse.parse_qsl(self.path.split("?")[1]))
+                    newest, at = home.events[::-1], int(query.get("from", 0))
+                    return self.reply(200, {"chunk": newest[at:at + 3], **({"end": str(at + 3)} if at + 3 < len(newest) else {})})
                 if path.endswith("/sync"):
                     if "since=" not in self.path:
                         return self.reply(200, {"next_batch": "0", "rooms": {"join": {"!r:test": {"timeline": {"events": [
@@ -1206,6 +1212,15 @@ class FakeHomeserver:
 
             def do_PUT(self):
                 content = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if home.busy:
+                    home.busy -= 1
+                    return self.reply(429, {"error": "Too Many Requests", "retry_after_ms": 10})
+                if "/redact/" in self.path:
+                    import urllib.parse
+                    target = urllib.parse.unquote(self.path.split("/redact/")[1].split("/")[0])
+                    next(e for e in home.events if e["event_id"] == target)["content"] = {}
+                    return self.reply(200, {"event_id": "$redaction"})
+                home.post("@bot:test", content, event=f"${len(home.said) + 1}")
                 if "m.new_content" in content:      # an edit: what the message says now, and which message
                     home.edits.append(content["m.relates_to"]["event_id"])
                     content = content["m.new_content"]
@@ -1216,6 +1231,15 @@ class FakeHomeserver:
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def post(self, sender, content, at=None, event=None):
+        self.events.append({"type": "m.room.message", "sender": sender, "content": content, "event_id": event or f"$old{len(self.events)}",
+                            "origin_server_ts": int((at or time.time()) * 1000)})
+        return self.events[-1]["event_id"]
+
+    def left(self):
+        """What the room still shows, and the edits it still holds."""
+        return [e["content"]["body"] for e in self.events if e["content"]]
 
 
 class FakeModel:
@@ -1317,6 +1341,56 @@ class MatrixBridge(unittest.TestCase):
         self.bridge.keep_running(relay, again=0.01)
         self.assertEqual(len(tries), 3)
         self.assertEqual([x for x in self.home.said if "Error in the bridge" in x], ["Error in the bridge (relay): ValueError: broken"])
+
+    def test_the_bot_deletes_its_own_messages_once_confirmed(self):
+        now = time.time()
+        text = lambda body: {"msgtype": "m.text", "body": body}
+        self.home.post("@bot:test", text("ancient"), now - 9000)
+        self.home.post("@op:test", text("mine, stays"), now - 8000)
+        for n in range(4):
+            first = self.home.post("@bot:test", text(f"copy {n}"), now - 7000 + n)
+            self.home.post("@bot:test", {**text(f"* copy {n} more"), "m.new_content": text(f"copy {n} more"),
+                                         "m.relates_to": {"rel_type": "m.replace", "event_id": first}}, now - 6900 + n)
+        self.start()
+        before = self.home.left()
+        self.assertEqual(len(before), 10)
+        since = time.strftime("%Y-%m-%d %H:%M", time.localtime(now - 7100))
+        self.home.incoming.append(("@stranger:test", "!delete all"))        # ignored
+        self.home.incoming.append(("@op:test", "!delete yes"))              # nothing was shown yet
+        self.said(lambda s: any("Nothing deleted" in x for x in s))
+        self.home.incoming.append(("@op:test", f"!delete since {since} until {since}"))
+        self.said(lambda s: any("Nothing to delete" in x for x in s))
+        self.home.incoming.append(("@op:test", "!delete everything"))
+        self.said(lambda s: any("!delete yes" in x and "ten messages" in x for x in s))
+        self.home.incoming.append(("@op:test", "!delete 1"))                # the newest: the bot's answer just above
+        self.said(lambda s: any("delete 1 of my messages" in x for x in s))
+        self.assertEqual(self.home.left()[:10], before)                     # showing deletes nothing
+        end = time.strftime("%Y-%m-%d %H:%M", time.localtime(now - 5000))
+        self.home.incoming.append(("@op:test", f"!delete since {since} until {end}"))
+        shown = next(x for x in self.said(lambda s: any("delete 4 of" in x for x in s)) if "delete 4 of" in x)
+        self.assertIn("4 edits", shown)
+        self.assertIn("copy 0 more", shown)
+        self.assertIn("copy 3", shown)
+        self.home.busy = 3                                                  # a server that wants us to slow down
+        self.home.incoming.append(("@op:test", "!delete yes"))
+        self.said(lambda s: "Deleted 4 of my messages." in s)
+        left = self.home.left()
+        self.assertEqual(left[:2], ["ancient", "mine, stays"])
+        self.assertFalse(any("copy" in x for x in left), left)              # nor in the edits
+        self.home.incoming.append(("@op:test", "!delete all"))
+        self.said(lambda s: "This would delete" in s[-1])
+        self.home.incoming.append(("@op:test", "!delete yes"))
+        self.said(lambda s: s[-1].startswith("Deleted "))
+        self.said(lambda s: self.home.left() == ["mine, stays", s[-1]])
+
+    def test_times_for_delete(self):
+        now = time.mktime((2026, 12, 27, 16, 0, 0, 0, 0, -1))
+        for text, want in (("9:40", (27, 9, 40)), ("9:40 AM", (27, 9, 40)), ("9:40pm", (27, 21, 40)), ("12:05am", (27, 0, 5)),
+                           ("yesterday 21:15", (26, 21, 15)), ("2026-12-25 7:00", (25, 7, 0)), ("2026-12-25", (25, 0, 0))):
+            t = time.localtime(matrix.when(text, now))
+            self.assertEqual((t.tm_mday, t.tm_hour, t.tm_min), want, text)
+        for text in ("", "9", "25:00", "13:00pm", "duane", "2026-13-01"):
+            self.assertIsNone(matrix.when(text, now), text)
 
     def test_operator_message_is_keyed(self):
         self.start(transmit=True)
