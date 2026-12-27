@@ -22,7 +22,7 @@ can run commands there, such as Claude Code:
 Install the IC-705 harness on this machine, as a podman quadlet under my own user.
 
 Clone https://github.com/EnigmaCurry/ic705-harness and read its README.md
-first: follow "Setup" and "Running it all the time", and CLAUDE.md for the
+first: follow "Setup" and "Running it all the time", and AGENTS.md for the
 rules on operating the radio.
 
 - Before you start, check that podman, systemd user services, PipeWire and
@@ -166,8 +166,8 @@ program that has it set, or that was started by one.
 
 `.claude/skills/ic705/SKILL.md` teaches an agent to operate the radio. Claude
 Code finds it when started in this directory; to have it everywhere, link that
-directory into `~/.claude/skills/`. `AGENTS.md` is `CLAUDE.md` under the name
-other agents look for.
+directory into `~/.claude/skills/`. `AGENTS.md` has the rules for
+agents; `CLAUDE.md` is a link to it, under the name Claude Code looks for.
 
 ## The proper Roger
 
