@@ -171,7 +171,9 @@ A bot that joins one Matrix room and bridges it to CW:
   Our own sending is copied too (with menu 0112 on, the sidetone is in the
   radio's audio) and is labelled as ours: ``Sent CW (144.060): `TEST` `` when
   the bridge sent it with `!tx` or the radio reports it is transmitting, and
-  ``Sidetone (144.060), not transmitted: `TEST` `` for `!sidetone`. Keying
+  ``Sidetone (144.060), not transmitted: `TEST` `` for `!sidetone`. A reply
+  that follows gets a message of its own: copy arriving more than
+  `decoder_lag` seconds (5) after our sending ended is someone else's. Keying
   the radio by hand with break-in off sounds the sidetone without
   transmitting, and the bridge cannot tell that from a station heard. The decoder is
   [code-smore](https://github.com/EnigmaCurry/code-smore) by default, but

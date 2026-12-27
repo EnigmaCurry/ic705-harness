@@ -43,6 +43,12 @@ decoder_stdin = false
 quiet_seconds = 3.0
 settle_seconds = 8.0
 
+# Our own sending is copied too, and shown as "Sent CW". The decoder runs a
+# few seconds behind the audio: copy that arrives up to decoder_lag seconds
+# after our sending ended is still ours; later copy is "Received CW", in a
+# message of its own.
+decoder_lag = 5.0
+
 # A decoder makes letters out of band noise (lone E's, S's and T's). With the
 # gate on, copy is only posted if the audio had a signal over the noise when
 # it was heard. gate_db is how far over the noise counts; gate_seconds allows

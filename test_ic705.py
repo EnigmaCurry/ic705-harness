@@ -889,7 +889,8 @@ class MatrixBridge(unittest.TestCase):
             os.remove(flag)
             self.said(lambda s: any(x.startswith("Sent CW (7.030): `CQ DE W1AW") for x in s))
             self.fake.transmitting = False
-            self.assertEqual(sum(x.startswith("Received CW") for x in self.home.said), 1)
+            # (this pretend decoder has no lag, so a word can be copied before the radio is seen to transmit)
+            self.assertLessEqual(sum(x.startswith("Received CW") for x in self.home.said), 2)
         finally:
             ic705.audio_source = real
 
@@ -990,6 +991,20 @@ class MatrixBridge(unittest.TestCase):
         with self.assertRaises(agent.AgentError):
             a.turn("Received CW: `T`")
         self.assertEqual([m["role"] for m in a.messages], ["user", "assistant"] * 2)    # the failed turn left nothing behind
+
+    def test_a_reply_is_not_added_to_what_we_sent(self):
+        script = os.path.join(self.tmp.name, "decoder.py")
+        go = os.path.join(self.tmp.name, "go")
+        with open(script, "w") as f:    # copies our sending a little late, and then a reply close behind it
+            f.write(f"import os, time\nwhile not os.path.exists({go!r}): time.sleep(0.05)\n"
+                    "time.sleep(0.4)\nprint('CQ DE AI7XP', flush=True)\ntime.sleep(1.2)\n"
+                    "print('AI7XP DE W1AW', flush=True)\ntime.sleep(0.3)\nprint(' K', flush=True)\ntime.sleep(60)\n")
+        self.start(decoder=f"{sys.executable} {script}", decoder_lag=0.8, settle_seconds=3.0, quiet_seconds=3.0)
+        self.bridge.ours = ("tx", time.monotonic())             # our transmission has just ended
+        open(go, "w").close()
+        self.said(lambda s: "Received CW (7.030): `AI7XP DE W1AWK`" in s)
+        self.assertIn("Sent CW (7.030): `CQ DE AI7XP`", self.home.said)
+        self.assertFalse(any("AI7XP DE W1AW" in x for x in self.home.said if x.startswith("Sent")), self.home.said)
 
     def test_copy_format(self):
         self.assertEqual(matrix.clean_copy("[2026-12-26 13:33:20] > CQ DE W1AW\n"), "CQ DE W1AW")

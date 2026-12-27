@@ -40,6 +40,7 @@ DEFAULTS = {
     "decoder_stdin": False,  # feed the decoder the radio's audio (`ic705.py stream --wav`) on standard input
     "quiet_seconds": 3.0,   # the signal counts as over after this long without it
     "settle_seconds": 8.0,  # then wait this long for the decoder, which runs behind, to finish
+    "decoder_lag": 5.0,     # copy that arrives this long after our own sending ended is still ours
     "radio_notices": True,  # say in the room when the radio is switched off, unplugged, or back
     "signal_gate": True,    # only post copy that came while there was a signal over the noise
     "gate_db": 6.0,         # how far over the noise counts as a signal
@@ -171,7 +172,7 @@ class Bridge:
         self.transmit = bool(cfg["transmit"])
         self.me = self.room = None
         self.sending = None             # the running `ic705.py cw` process
-        self.ours = (None, 0)           # ("tx" or "sidetone", until when): the signal heard is our own sending
+        self.ours = ("rx", -1e9)        # ("tx" or "sidetone", when it ended): the last sending of our own
         self.outbox = queue.Queue()     # text to key, one transmission at a time
         self.copied = queue.Queue()     # lines from the decoder
         self.procs = []
@@ -326,7 +327,7 @@ class Bridge:
             self.sending = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             out = self.sending.communicate()[0].strip()
             code, self.sending = self.sending.returncode, None
-            self.ours = (self.ours[0], time.monotonic() + 2)
+            self.ours = (self.ours[0], time.monotonic())
             self.say((("Sent. " if how == "--tx" else "Sounded, not transmitted. ") if code == 0 else "NOT sent. ") + out)
 
     # -- receive ----------------------------------------------------------
@@ -429,27 +430,51 @@ class Bridge:
                 self.note("power", state, words[state], quiet_first=state == "on")
             self.stopping.wait(10)
 
+    def whose(self, now):
+        """Whose signal is the copy that arrives now: "rx", or our own "tx" or "sidetone"? The decoder
+        runs a few seconds behind the audio, so our own sending is still arriving for `decoder_lag`
+        seconds after it ended; anything later was sent by someone else."""
+        return self.ours[0] if now < self.ours[1] + self.cfg["decoder_lag"] else "rx"
+
     def poster(self):
         """Post what the decoder copies. With the signal detector running, a message appears when a
         signal starts ("Receiving CW ..."), is filled in as the copy arrives, and is finished when
-        the signal stops ("Received CW ..."): one transmission, one message. Without it, the copy
-        is posted once the decoder goes quiet."""
+        the signal stops ("Received CW ..."): one transmission, one message. Our own sending gets
+        its own message ("Sent CW ..."), finished when our copy is in, so that a reply that
+        follows starts a new one. Without the detector, the copy is posted once the decoder goes quiet."""
         lines, last = [], 0.0
-        kind = "rx"                     # whose signal this message is: "rx", or our own "tx" or "sidetone"
+        kind = "rx"                     # whose signal this message is
         event = shown = None            # the message being filled in, and the text it shows
         since = None                    # when the present signal started
+
+        def finish():
+            nonlocal lines, event, shown
+            text = "".join(lines)
+            self.say_copy(kind, text, edit=event)
+            if self.agent and text.strip():
+                where = f" ({self.tuned()})" if self.tuned() else ""
+                if kind == "rx":
+                    self.hint = None            # a hint answers what was last received, and nothing later
+                    self.asks.put(("cw", where, text))
+                else:
+                    self.agent.note(f"Heard from our own radio ({'sent on the air' if kind == 'tx' else 'sidetone only, not transmitted'}){where}: `{text}`")
+            lines, event, shown = [], None, None
+
         while not self.stopping.is_set():
             try:
-                text = clean_copy(self.copied.get(timeout=0.25))
-                if text:
-                    lines.append(text)
-                    last = time.monotonic()
+                piece = clean_copy(self.copied.get(timeout=0.25))
             except queue.Empty:
-                pass
+                piece = ""
             now = time.monotonic()
+            whose = self.whose(now)
+            if whose != kind:
+                if lines or (event and kind != "rx"):
+                    finish()                    # what follows is someone else's: it gets its own message
+                kind = whose                    # (a message with nothing in it yet just changes its label)
+            if piece:
+                lines.append(piece)
+                last = now
             signal_on = self.listening and now - self.last_signal < self.cfg["quiet_seconds"]
-            if (signal_on or lines) and now < self.ours[1]:
-                kind = self.ours[0]             # ours stays ours: a message does not go back to "received"
             since = (since or now) if signal_on else None
             # The decoder prints its copy in pieces cut wherever it paused, mostly inside words, so the
             # pieces are joined as they are. (A cut that falls between two words loses the space.)
@@ -464,15 +489,7 @@ class Bridge:
                 continue
             settle = self.cfg["settle_seconds"] if self.listening else self.cfg["quiet_seconds"]
             if (now - last >= settle and now - self.last_signal >= settle) or len(text) > 400:
-                self.say_copy(kind, text, edit=event)
-                if self.agent and text.strip():
-                    where = f" ({self.tuned()})" if self.tuned() else ""
-                    if kind == "rx":
-                        self.hint = None            # a hint answers what was last received, and nothing later
-                        self.asks.put(("cw", where, text))
-                    else:
-                        self.agent.note(f"Heard from our own radio ({'sent on the air' if kind == 'tx' else 'sidetone only, not transmitted'}){where}: `{text}`")
-                lines, event, shown, kind = [], None, None, "rx"
+                finish()
 
     LABELS = {      # while it is going on, and when it is over
         "rx": ("Receiving CW{where}", "Received CW{where}"),
@@ -519,7 +536,7 @@ class Bridge:
                 continue
             try:
                 if civ.Radio(port, cfg.get("address", civ.RADIO_ADDR)).transmitting():
-                    self.ours = ("tx", time.monotonic() + 3)
+                    self.ours = ("tx", time.monotonic() + 1)
             except civ.CivError:
                 pass
             finally:
