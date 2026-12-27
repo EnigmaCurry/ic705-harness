@@ -161,6 +161,7 @@ class Bridge:
         self.listening = threading.Event()      # set once it hears the room (which is not told of every start)
         self.agent = None               # the assistant, if [agent] is filled in
         self.asks = queue.Queue()       # for it: ("chat", who, text) and ("cw", where, text)
+        self.meanings = queue.Queue()   # received CW to say in English: (its entry, the message to add it to)
         self.hint = None                # (text, when): its latest suggestion, which an operator's !ok sends
         import agent
         if {**agent.DEFAULTS, **cfg.get("agent", {})}["base_url"]:
@@ -366,6 +367,8 @@ class Bridge:
                                     copied=e["text"] if "wrong" in e else None)
                 event = event or new                # (every edit is of the first message, not of the last edit)
                 posted[e["id"]] = (event, now)
+                if e["done"] and e["kind"] == "rx" and event and self.agent and self.agent.cfg["english"] and text.strip():
+                    self.meanings.put((e, event))
                 if e["done"] and self.agent and text.strip():
                     where = f" ({e['freq']})" if e.get("freq") else ""
                     if e["kind"] == "rx":
@@ -373,6 +376,23 @@ class Bridge:
                         self.asks.put(("cw", where, e["text"]))
                     else:
                         self.agent.note(f"Heard from our own radio ({'sent on the air' if e['kind'] == 'tx' else 'sidetone only, not transmitted'}){where}: `{text}`")
+
+    def interpreter(self):
+        """Add to received CW what it means in plain English, the same as the rig page shows."""
+        import english
+        import ic705
+        while not self.stopping.is_set():
+            try:
+                e, event = self.meanings.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                said = english.meaning(e["id"], self.agent.cfg, ic705.callsign(ic705.load_config()))
+            except Exception as err:    # an extra: the copy itself is already in the room
+                print(f"No English for the copy: {err}", file=sys.stderr, flush=True)
+                continue
+            if said:
+                self.say_copy(e["kind"], e["text"], e.get("freq"), edit=event, english=said)
 
     def watch_decoder(self):
         """Say it when copying stops, pauses, and goes on again."""
@@ -393,11 +413,12 @@ class Bridge:
         "sidetone": ("Sidetone{where}, not transmitted", "Sidetone{where}, not transmitted"),
     }
 
-    def say_copy(self, kind, text, freq=None, more=False, edit=None, copied=None):
+    def say_copy(self, kind, text, freq=None, more=False, edit=None, copied=None, english=None):
         """Copied CW, labelled so it cannot be taken for anything else said in the room, and so
         that our own sending is not taken for a station heard:
         Received CW (144.060): `CQ CQ CQ TEST`  /  Sent CW (144.060): `TEST`
-        `copied` is what the decoder made of our own sending, if that is not what was sent.
+        `copied` is what the decoder made of our own sending, if that is not what was sent;
+        `english` is what received CW means, for a line of its own.
         Returns the message's id, for editing it later."""
         text = text.replace("`", "'")
         label = self.LABELS[kind][0 if more else 1].format(where=f" ({freq})" if freq else "")
@@ -414,6 +435,9 @@ class Bridge:
             copied = copied.replace("`", "'")
             plain += f" (decoded as `{copied}`)" if copied else " (nothing was decoded)"
             rich += f" (decoded as <code>{html.escape(copied)}</code>)" if copied else " (nothing was decoded)"
+        if english:
+            plain += f"\nIn English: {english}"
+            rich += f"<br><em>In English: {html.escape(english)}</em>"
         print(plain, flush=True)
         try:
             return self.matrix.say(self.room, plain, False, rich, edit)
@@ -438,7 +462,7 @@ class Bridge:
         if self.cfg.get("radio_notices", True):
             jobs.append(self.power)
         if self.agent:
-            jobs.append(self.assistant)
+            jobs += [self.assistant, self.interpreter]
             print(f"assistant: {self.agent.cfg['model']} at {self.agent.cfg['base_url']}", flush=True)
         for job in jobs:
             threading.Thread(target=self.keep_running, args=(job,), daemon=True).start()

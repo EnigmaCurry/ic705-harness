@@ -1003,6 +1003,43 @@ class WebPage(unittest.TestCase):
         self.assertEqual(save("x" * 100_001, saved["version"])[0], 400)
         self.assertEqual(save("new", refused["version"])[0], 200)
 
+    def test_copy_in_english(self):
+        def want(*ids):
+            return self.get("/api/english", {"X-Rig": "1"}, json.dumps({"ids": ids}).encode())[0]
+        log = lambda: {e["id"]: e for e in json.loads(self.get("/api/copy")[1])}
+
+        def wait(until):
+            end = time.monotonic() + 8
+            while not until(log()) and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertTrue(until(log()), log())
+        copylog.add(id=1, t=time.time(), kind="rx", freq="7.030", text="CQ DE W1AW K", done=True)
+        copylog.add(id=2, t=time.time(), kind="tx", freq="7.030", text="W1AW DE N0CALL", done=True)
+        copylog.add(id=3, t=time.time(), kind="rx", freq="7.030", text="UR 5NN", done=False)
+        self.assertFalse(json.loads(self.get("/api/info")[1])["english"])
+        self.assertEqual(want(1), 403)                          # no model is set up
+        model = FakeModel("<think>hm</think>\nW1AW calls\nanyone.", "NONE")
+        self.rig.model = model.settings()
+        self.assertTrue(json.loads(self.get("/api/info")[1])["english"])
+        self.assertEqual(want("1"), 400)
+        self.assertEqual(want(*range(11)), 400)
+        self.assertEqual(want(1, 2, 3, 99), 200)                # only what was received, and is finished
+        wait(lambda l: l[1].get("english") == "W1AW calls anyone.")
+        self.assertEqual(want(1), 200)
+        time.sleep(0.3)
+        self.assertEqual(len(model.requests), 1)                # asked once
+        self.assertNotIn("english", log()[2])
+        copylog.add(id=3, t=time.time(), kind="rx", freq="7.030", text="E E T", done=True)
+        want(3)
+        wait(lambda l: l[3].get("english") == "")
+        copylog.add(id=4, t=time.time(), kind="rx", freq="7.030", text="73", done=True)
+        self.rig.model = {**model.settings(), "base_url": "http://127.0.0.1:9/v1"}
+        want(4)
+        wait(lambda l: "no answer" in l[4].get("english_state", ""))
+        self.rig.model = FakeModel("Best regards.").settings()
+        want(4)                                                 # a failure may be tried again
+        wait(lambda l: l[4].get("english") == "Best regards.")
+
     def test_page_can_be_installed_as_an_app(self):
         self.assertIn(b'rel="manifest" href="/manifest.webmanifest"', self.get("/")[1])
         status, manifest = self.get("/manifest.webmanifest")
@@ -1137,7 +1174,7 @@ class FakeModel:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
 
     def settings(self, **more):
-        return {"base_url": self.url, "api_key": "k", "model": "m", **more}
+        return {"base_url": self.url, "api_key": "k", "model": "m", "english": False, **more}
 
 
 class MatrixBridge(unittest.TestCase):
@@ -1508,6 +1545,23 @@ class MatrixBridge(unittest.TestCase):
         self.said(lambda s: "Sent CW (7.030): `CQ DE X`" in s)
         copylog.add(id=3, t=time.time(), kind="tx", freq="7.030", text="", done=True, sent="K", wrong=[0])
         self.said(lambda s: "Sent CW (7.030): `K` (nothing was decoded)" in s)
+
+    def test_the_room_gets_the_english_under_what_was_received(self):
+        model = FakeModel("W1AW calls anyone & <waits>.", "NONE")
+        self.start(agent=model.settings(hints=False, english=True))
+        copylog.add(id=1, t=time.time(), kind="rx", freq="7.030", text="CQ DE W1AW K", done=True)
+        self.said(lambda s: "Received CW (7.030): `CQ DE W1AW K`\nIn English: W1AW calls anyone & <waits>." in s)
+        copylog.add(id=2, t=time.time(), kind="tx", freq="7.030", text="W1AW DE N0CALL", done=True)
+        copylog.add(id=3, t=time.time(), kind="rx", freq="7.030", text="E E T", done=True)
+        self.said(lambda s: "Received CW (7.030): `E E T`" in s)
+        end = time.monotonic() + 5
+        while len(model.requests) < 2 and time.monotonic() < end:
+            time.sleep(0.05)
+        time.sleep(0.5)
+        self.assertEqual(len(model.requests), 2)                # not for our own
+        self.assertEqual(sum("In English" in x for x in self.home.said), 1)
+        self.assertIn("we sent: W1AW DE N0CALL", model.requests[1][2]["messages"][1]["content"])
+        self.assertTrue(all("tools" not in body for _, _, body in model.requests))
 
     def test_late_copy_of_our_own_sending_is_ours(self):
         d = decoder.Decoder({"lag": 5.0, "gate_seconds": 8.0})

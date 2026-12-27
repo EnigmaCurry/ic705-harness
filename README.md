@@ -240,7 +240,12 @@ remembers the size and DIM.
 
 **CW DECODER** shows what [the decoder](#the-cw-decoder) copied, the newest
 first: RX for a station heard, TX for our own sending, TONE for sidetone that
-was not transmitted. CQ ONLY leaves only the messages with a CQ in them. CQ
+was not transmitted. CQ ONLY leaves only the messages with a CQ in them.
+ENGLISH, there if a model is set up for [the assistant](#the-assistant), adds
+a line under each received message that says it in plain English: the newest ten, and what
+comes in while it is on. The model sees the few messages before it too, has no
+tools, and can be wrong: the copy above it is what was heard. Its answers are
+kept in `recordings/english.json`, so it is asked once for each. CQ
 and call signs stand out; where the page may transmit, tapping a call sign
 starts an answer to it (`W1AW DE N0CALL`) in the box for sending, and sends
 nothing. The panel says why when nothing is being copied.
@@ -252,7 +257,7 @@ satellites. The ↑ button goes back up, and the band the radio is on is marked 
 the band plan. An underlined frequency tunes there when tapped, and sets the
 mode (for FT8 and the like, USB with data on). A phrase is added to the box
 for sending CW, with your call sign filled in, where the page may transmit;
-nothing is sent. **+** opens another reference panel, up to four, each on a
+nothing is sent. Several make up a message; × in the box empties it. **+** opens another reference panel, up to four, each on a
 page of its own; × closes it. The text is in `reference.json`: change it to
 suit you. Satellites change often; the list is from December 2026. The band
 plan follows the FCC's rules and the ARRL's band plan as of
@@ -450,6 +455,9 @@ bridge gains an assistant on any OpenAI-compatible chat API (`agent.py`):
   `R R` for the proper Roger and keeps count of whether one has been sent):
   ``Hint: `W7XYZ DE AI7XP R R UR 579 ...` `` and a line saying why. Put your
   name, QTH and habits in `instructions` so it can fill them in.
+- **It says what was received in English**, in a line added to the "Received
+  CW" message a moment later (`english = false` for not). It is the same text
+  as under ENGLISH on [the rig page](#the-rig-page), asked for once.
 - **It never transmits; you approve.** `!ok` from an operator sends its
   latest hint exactly as shown, by the same rules as `!tx` (`transmit = true`,
   operators only). One `!ok` sends one hint once; a hint lapses when something

@@ -25,6 +25,7 @@ DEFAULTS = {
     "api_key": "",
     "model": "",
     "hints": True,              # offer a hint when CW has been copied
+    "english": True,            # say received CW in plain English too, under the message (english.py)
     "mention": True,            # answers an operator only when addressed by its @ name
     "shell": True,              # may run commands for an operator
     "show_commands": True,      # say each command in the room as it is run
@@ -97,6 +98,24 @@ class AgentError(Exception):
     pass
 
 
+def complete(cfg, messages, tools=None):
+    """One step of a chat with the model that cfg names: its message."""
+    body = {"model": cfg["model"], "messages": messages}
+    if tools:
+        body["tools"] = tools
+    headers = {"Content-Type": "application/json"}
+    if cfg["api_key"]:
+        headers["Authorization"] = "Bearer " + cfg["api_key"]
+    req = urllib.request.Request(cfg["base_url"].rstrip("/") + "/chat/completions", json.dumps(body).encode(), headers)
+    try:
+        with urllib.request.urlopen(req, timeout=cfg["timeout"]) as r:
+            return json.load(r)["choices"][0]["message"]
+    except urllib.error.HTTPError as e:
+        raise AgentError(f"the model's server said {e.code}: {e.read(300).decode(errors='replace')}") from None
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+        raise AgentError(f"no answer from the model: {e}") from None
+
+
 class Agent:
     def __init__(self, cfg, call="", ic705_help="", say=None):
         self.cfg = {**DEFAULTS, **cfg}
@@ -114,21 +133,7 @@ class Agent:
     # -- the model --------------------------------------------------------
 
     def complete(self, tools):
-        body = {"model": self.cfg["model"], "messages": [{"role": "system", "content": self.system}, *self.messages]}
-        if tools:
-            body["tools"] = [BASH]
-        headers = {"Content-Type": "application/json"}
-        if self.cfg["api_key"]:
-            headers["Authorization"] = "Bearer " + self.cfg["api_key"]
-        req = urllib.request.Request(self.cfg["base_url"].rstrip("/") + "/chat/completions",
-                                     json.dumps(body).encode(), headers)
-        try:
-            with urllib.request.urlopen(req, timeout=self.cfg["timeout"]) as r:
-                return json.load(r)["choices"][0]["message"]
-        except urllib.error.HTTPError as e:
-            raise AgentError(f"the model's server said {e.code}: {e.read(300).decode(errors='replace')}") from None
-        except (OSError, ValueError, KeyError, IndexError) as e:
-            raise AgentError(f"no answer from the model: {e}") from None
+        return complete(self.cfg, [{"role": "system", "content": self.system}, *self.messages], [BASH] if tools else None)
 
     # -- its one tool -----------------------------------------------------
 

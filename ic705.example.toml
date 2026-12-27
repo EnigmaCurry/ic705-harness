@@ -74,6 +74,7 @@ transmit = false
 # it can run shell commands in the harness's directory to read and change the
 # radio. When CW is received it offers a hint for the reply. It is not given a
 # way to transmit: only an operator's "!tx TEXT" or "!ok" does.
+# The rig page's ENGLISH switch uses the same model, also if [matrix] is not enabled.
 #
 # What it reads and runs is sent to that API. Its shell is the harness's own
 # (in the container: the container), so it can read this file.
@@ -82,6 +83,7 @@ base_url = ""                 # https://api.openai.com/v1, or http://127.0.0.1:1
 api_key = ""
 model = ""
 hints = true                  # offer a hint when CW is received
+english = true                # add to received CW what it means in plain English
 mention = true                # answer an operator only when addressed by its @ name; false: every message of theirs
 shell = true                  # may run commands for an operator
 show_commands = true          # say each command in the room as it runs

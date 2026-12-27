@@ -32,6 +32,7 @@ from pathlib import Path
 
 import civ
 import copylog
+import english
 import ic705
 from civ import CivError
 
@@ -86,6 +87,9 @@ class Rig:
         self.channels = []             # the memory channels in use, for the page to choose from
         self.job = None                # the running or last preset restore
         self.wishes = {}               # (kind, name) -> (value, when): settings the page asked for
+        self.model = cfg.get("matrix", {}).get("agent", {})        # the Matrix assistant's: it also puts copy into English
+        self.english_wanted, self.english_failed = [], {}          # message ids; and why there is none
+        self.english_busy = False
         self.refused = None            # the last one the radio would not take, for the page to say
 
     # -- publishing ----------------------------------------------------------
@@ -324,8 +328,16 @@ class Rig:
     # -- the copy log --------------------------------------------------------
 
     def watch_copy(self):
-        """Tell the page when there is new copy; it then asks for /api/copy."""
+        """Tell the page when there is new copy, or English for it; it then asks for /api/copy."""
+        meanings = None
         while True:
+            try:
+                now = english.path().stat().st_mtime_ns
+            except OSError:
+                now = None
+            if now != meanings:         # (the Matrix bridge may have asked)
+                meanings = now
+                self.publish(english_n=time.time())
             try:
                 n = int(copylog.path().stat().st_mtime * 1000)
             except OSError:
@@ -335,6 +347,66 @@ class Rig:
             if (n, trouble) != (self.state.get("copy_n"), self.state.get("decoder")):
                 self.publish(copy_n=n, decoder=trouble)
             time.sleep(0.3)
+
+    # -- the copy in English -------------------------------------------------
+
+    @property
+    def can_english(self):
+        return english.ready(self.model)
+
+    def copy(self):
+        """The copy log for the page, with the English there is. `english` is "" if the model
+        could make nothing of it, and `english_state` says "wait" or why there is none."""
+        log, meanings = copylog.read(100), english.known()
+        with self.cond:
+            for e in log:
+                known = meanings.get(e["id"])
+                if e["kind"] != "rx" or not e["done"]:
+                    continue
+                if known and known["text"] == e["text"]:
+                    e["english"] = known["english"]
+                elif e["id"] in self.english_wanted:
+                    e["english_state"] = "wait"
+                elif e["id"] in self.english_failed:
+                    e["english_state"] = self.english_failed[e["id"]]
+        return log
+
+    def want_english(self, ids):
+        """The page names messages it shows. The model is asked about one at a time, the newest first,
+        and once: english.py keeps its answers."""
+        meanings = english.known()
+        have = {e["id"]: e for e in copylog.read(100) if e["kind"] == "rx" and e["done"] and e.get("text", "").strip()}
+        with self.cond:
+            new = [i for i in have if i in ids and i not in self.english_wanted
+                   and meanings.get(i, {}).get("text") != have[i]["text"]]
+            for i in new:
+                self.english_failed.pop(i, None)
+            self.english_wanted = sorted({*self.english_wanted, *new})
+            start = bool(self.english_wanted) and not self.english_busy
+            self.english_busy = self.english_busy or start
+        if start:
+            threading.Thread(target=self.ask_english, daemon=True).start()
+        if new:
+            self.publish(english_n=time.time())
+
+    def ask_english(self):
+        while True:
+            with self.cond:
+                if not self.english_wanted:
+                    self.english_busy = False
+                    return
+                this = self.english_wanted[-1]
+            failed = None
+            try:
+                english.meaning(this, self.model, ic705.callsign(self.cfg))
+            except Exception as e:      # an extra: the page goes on without it
+                failed = str(e)[:200] or "it failed"
+                print(f"No English for the copy: {failed}", file=sys.stderr, flush=True)
+            with self.cond:
+                self.english_wanted.remove(this)
+                if failed:
+                    self.english_failed[this] = failed
+            self.publish(english_n=time.time())
 
     # -- sending CW ----------------------------------------------------------
 
@@ -495,7 +567,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, (HERE / "pwa" / self.path[1:]).read_bytes(), APP_FILES[self.path])
         if self.path == "/api/info":
             cfg = self.rig.cfg
-            return self.send(200, {"callsign": ic705.callsign(cfg), "tx_limits": cfg["tx"], "transmit": self.rig.transmit,
+            return self.send(200, {"callsign": ic705.callsign(cfg), "tx_limits": cfg["tx"], "transmit": self.rig.transmit, "english": self.rig.can_english,
                                    "presets": self.rig.presets()})
         if self.path == "/api/channels":
             return self.send(200, self.rig.channels)
@@ -506,7 +578,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/notes":
             return self.send(200, read_notes())
         if self.path == "/api/copy":
-            return self.send(200, copylog.read(100))
+            return self.send(200, self.rig.copy())
         if self.path == "/api/state":
             return self.send(200, self.rig.state)
         if self.path == "/api/events":
@@ -540,6 +612,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/scope":
             on = bool(body.get("on"))
             self.rig.jobs.put(lambda: self.rig.set_scope(on))
+            return self.send(200, {"ok": True})
+        if self.path == "/api/english":
+            ids = body.get("ids") if isinstance(body, dict) else None
+            if not isinstance(ids, list) or len(ids) > 10 or not all(type(i) is int for i in ids):
+                return self.send(400, {"error": "not a list of messages"})
+            if not self.rig.can_english:
+                return self.send(403, {"error": "no model is set up ([matrix.agent] in ic705.toml)"})
+            self.rig.want_english(ids)
             return self.send(200, {"ok": True})
         if self.path == "/api/notes":
             text, version = (body.get(k) if isinstance(body, dict) else None for k in ("text", "version"))
