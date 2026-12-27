@@ -40,6 +40,7 @@ class FakeRadio(threading.Thread):
             "0f": b"\x00", "11": b"\x00", "1a06": b"\x00\x00",
             "140a": civ.bcd(255, 2), "140c": civ.bcd(85, 2), "1401": civ.bcd(40, 2),
             "1402": civ.bcd(255, 2), "1403": civ.bcd(0, 2),
+            "1407": civ.bcd(128, 2), "1408": civ.bcd(128, 2), "1a03": b"\x09",
             "1602": b"\x00", "1612": b"\x02", "1622": b"\x00", "1640": b"\x00", "1647": b"\x00",
             "1502": civ.bcd(60, 2), "1511": civ.bcd(100, 2), "1512": civ.bcd(10, 2),
             "1513": civ.bcd(5, 2), "1514": civ.bcd(0, 2), "1515": civ.bcd(190, 2), "1516": civ.bcd(30, 2),
@@ -124,6 +125,8 @@ class FakeRadio(threading.Thread):
                     return [p + self.store[key]]
                 if key.startswith("15"):
                     return ng
+                if key == "1a03" and self.store[key] != p[n // 2:]:   # a new filter width centres the PBT
+                    self.store["1407"] = self.store["1408"] = civ.bcd(128, 2)
                 self.store[key] = p[n // 2:]
                 return ok
         return ng
@@ -270,6 +273,19 @@ class Harness(unittest.TestCase):
         self.assertEqual(self.fake.store["2500"], civ.freq_bytes(7030000))
         self.assertEqual(self.fake.store["1a050002"].hex(), "0050")
         self.assertEqual(self.fake.store["1622"], b"\x00")
+
+    def test_preset_restores_pbt_with_filter_width(self):
+        self.run_cli("raw", "1a", "03", "28")
+        self.run_cli("raw", "14", "07", "00", "33")
+        self.run_cli("raw", "14", "08", "00", "44")
+        self.run_cli("preset", "save", "narrow", "--menu-max", "5")
+        self.run_cli("raw", "1a", "03", "09")
+        self.assertEqual(self.fake.store["1407"], civ.bcd(128, 2))
+        out, err = self.run_cli("preset", "restore", "narrow")
+        self.assertIsNone(err, out)
+        self.assertIn("Restored 3 of 3", out)
+        self.assertEqual(self.fake.store["1407"], civ.bcd(33, 2))
+        self.assertEqual(self.fake.store["1408"], civ.bcd(44, 2))
 
     def test_call_sign_comes_from_config(self):
         with open(os.environ["IC705_CONFIG"], "w") as f:

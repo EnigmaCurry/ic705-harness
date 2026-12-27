@@ -603,6 +603,8 @@ Measured on this IC-705 on 2026-12-26:
   decoder copied a sidetone "CQ CQ TEST" into the Matrix room (as `CQ C` and
   `Q TEST`, plus a stray `I`). Not yet tried: unplugging and replugging the
   radio while it runs, and `container/rebuild --local`.
+- Changing the IF filter width (1A 03) puts both passband tuning levels
+  (14 07, 14 08) back to centre, so a restore writes the width first.
 - Keyer memories (1A 02) read and write as 70 space-padded characters.
 - A memory channel (1A 00, group, channel) is 111 bytes in the layout given
   in `ic705.py`; built from scratch it matched three existing channels byte

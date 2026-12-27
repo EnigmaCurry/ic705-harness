@@ -349,13 +349,16 @@ def is_menu(key):
 
 
 def restore_order(key):
-    """Menu settings first, then VFO frequency and mode, then everything else
-    (levels and functions can be remembered per mode)."""
+    """Menu settings first, then VFO frequency and mode, then the IF filter
+    width (changing it centres the passband tuning, 14 07 and 14 08), then
+    everything else (levels and functions can be remembered per mode)."""
     if is_menu(key):
         return 0
     if key[:2] in ("25", "26", "03", "04"):
         return 1
-    return 2
+    if key == "1a03":
+        return 2
+    return 3
 
 
 # A few values are read with one command and written with another.
