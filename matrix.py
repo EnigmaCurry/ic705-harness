@@ -56,8 +56,8 @@ I copy the CW the radio hears into this room. Commands:
 !status    the radio's frequency, mode and meter
 !help      this
 Anything that does not start with one of these is left alone by the bridge.
-If an assistant is set up ([agent] in matrix.toml) it answers operators, and
-offers a hint when CW has been received."""
+If an assistant is set up ([agent] in matrix.toml) it answers an operator who
+addresses it by its @ name, and offers a hint when CW has been received."""
 
 
 class MatrixError(Exception):
@@ -133,7 +133,7 @@ class Matrix:
                                 f"ic705-{os.getpid()}-{int(time.time())}-{self.txn}", content).get("event_id")
 
     def sync(self, since, room_id, timeout_ms=25000):
-        """Returns (next token, [(sender, text), ...]) for new text messages in the room."""
+        """Returns (next token, [(sender, text, [user IDs it mentions]), ...]) for new text messages in the room."""
         only = {"room": {"rooms": [room_id], "timeline": {"types": ["m.room.message"], "limit": 0 if since is None else 50},
                          "state": {"types": []}, "ephemeral": {"types": []}, "account_data": {"types": []}},
                 "presence": {"types": []}, "account_data": {"types": []}}
@@ -142,9 +142,17 @@ class Matrix:
             query["since"] = since
         reply = self.call("GET", "/sync", wait=timeout_ms / 1000 + 20, **query)
         events = reply.get("rooms", {}).get("join", {}).get(room_id, {}).get("timeline", {}).get("events", [])
-        messages = [(e["sender"], e["content"]["body"]) for e in events
-                    if e.get("type") == "m.room.message" and e.get("content", {}).get("msgtype") == "m.text"
-                    and isinstance(e["content"].get("body"), str)]
+        messages = []
+        for e in events:
+            c = e.get("content", {})
+            if e.get("type") != "m.room.message" or c.get("msgtype") != "m.text" or not isinstance(c.get("body"), str):
+                continue
+            if (c.get("m.relates_to") or {}).get("rel_type") == "m.replace":
+                continue                    # an edit of an earlier message, which was acted on when it was new
+            mentions = (c.get("m.mentions") or {}).get("user_ids") or []
+            mentions = [m for m in mentions if isinstance(m, str)] if isinstance(mentions, list) else []
+            mentions += re.findall(r"matrix\.to/#/(@[^\"'<>\s?]+)", urllib.parse.unquote(str(c.get("formatted_body") or "")))
+            messages.append((e["sender"], c["body"], mentions))
         return reply["next_batch"], messages
 
 
@@ -196,14 +204,24 @@ class Bridge:
         p = subprocess.run([*self.ic705, *args], capture_output=True, text=True, timeout=timeout)
         return p.returncode, (p.stdout + p.stderr).strip()
 
-    def on_message(self, sender, text):
+    def addressed(self, text, mentions=()):
+        """Is this message to the bot? It is if it mentions the bot (as chat programs mark it), or
+        has the bot's ID or @name in it."""
+        name = self.me.split(":")[0].lstrip("@")
+        return (self.me in mentions or self.me.lower() in text.lower()
+                or re.search(rf"(?<![\w@])@{re.escape(name)}(?![\w.-])", text, re.I) is not None)
+
+    def on_message(self, sender, text, mentions=()):
         """Only messages that start with one of the bridge's ! commands concern it. Everything
         else is conversation, for the people in the room and any agent listening there."""
         if sender == self.me:
             return
         text = text.strip()
         if not text.startswith("!"):
-            if self.agent and text and sender in self.cfg["operators"]:
+            # The assistant hears only an operator, and only when addressed: the room is for people.
+            # Nothing else said there is passed to it (or to the model's API).
+            if (self.agent and text and sender in self.cfg["operators"]
+                    and (self.addressed(text, mentions) or not self.agent.cfg["mention"])):
                 self.asks.put(("chat", sender, text))
             return
         word, _, rest = text[1:].partition(" ")
@@ -553,8 +571,8 @@ class Bridge:
                     first = since is None
                     since, messages = self.matrix.sync(since, self.room)
                     wait = 1
-                    for sender, text in ([] if first else messages):    # nothing from before the bot started
-                        self.on_message(sender, text)
+                    for sender, text, mentions in ([] if first else messages):    # nothing from before the bot started
+                        self.on_message(sender, text, mentions)
                 except MatrixError as e:
                     print(f"Matrix: {e}; trying again in {wait} s", file=sys.stderr)
                     self.stopping.wait(wait)

@@ -52,8 +52,8 @@ gate_db = 6.0
 gate_seconds = 8.0
 
 # An assistant in the room, on any OpenAI-compatible chat API (agent.py).
-# Leave base_url empty for none. An operator's ordinary message is a request to
-# it: it can run shell commands in the harness's directory to read and change
+# Leave base_url empty for none. A message from an operator that addresses it
+# by its @ name is a request to it (nothing else said in the room reaches it): it can run shell commands in the harness's directory to read and change
 # the radio. When CW is received it offers a hint for the reply, following
 # the usual course of a contact and the Brass Knuckle Gang's proper Roger.
 # It cannot transmit: only an operator's "!tx TEXT" does.
@@ -65,6 +65,7 @@ base_url = ""                 # https://api.openai.com/v1, or http://host.contai
 api_key = ""
 model = ""
 hints = true                  # offer a hint when CW is received
+mention = true                # answer an operator only when addressed by its @ name; false: every message of theirs
 shell = true                  # may run commands for an operator
 show_commands = true          # say each command in the room as it runs
 instructions = ""             # more for it to know: your name, QTH, rig, habits

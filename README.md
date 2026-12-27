@@ -211,8 +211,10 @@ Setting up:
 Fill in `[agent]` in `matrix.toml` (`base_url`, `api_key`, `model`) and the
 bridge gains an assistant on any OpenAI-compatible chat API (`agent.py`):
 
-- **It works the radio for you.** An operator's ordinary message in the room
-  is a request to it. It can run shell commands in the harness's directory
+- **It works the radio for you.** It answers an operator, and only when
+  addressed by its @ name (a mention, or `@name` typed out). Nothing else said
+  in the room reaches it or the model's API, so the room stays a place for
+  people. (`mention = false` makes every operator message a request.) It can run shell commands in the harness's directory
   (`./ic705.py ...`), and each command is shown in the room as it runs.
 - **It gives hints.** When CW is received it suggests a reply, following the
   usual course of a contact and the Brass Knuckle Gang's Bylaw II (it writes

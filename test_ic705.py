@@ -681,7 +681,8 @@ class FakeHomeserver:
                     events, home.incoming = home.incoming, []
                     home.batch += 1
                     return self.reply(200, {"next_batch": str(home.batch), "rooms": {"join": {"!r:test": {"timeline": {"events": [
-                        {"type": "m.room.message", "sender": s, "content": {"msgtype": "m.text", "body": b}} for s, b in events]}}}}})
+                        {"type": "m.room.message", "sender": s, "content": {"msgtype": "m.text", "body": b, **(
+                            {"m.mentions": {"user_ids": ["@bot:test"]}} if b.startswith("Radio bot: ") else {})}} for s, b in events]}}}}})
                 self.reply(404, {"error": "?"})
 
             def do_POST(self):
@@ -892,15 +893,15 @@ class MatrixBridge(unittest.TestCase):
         model = FakeModel(("bash", "echo no-tx=$IC705_NO_TX; ./ic705.py cw TEST --tx 2>&1 | tail -1"), "It is on 7.030.",
                           "should not be asked")
         self.start(transmit=True, agent=model.settings())
-        self.home.incoming.append(("@stranger:test", "what frequency?"))        # not an operator: not for the assistant
-        self.home.incoming.append(("@op:test", "what frequency?"))
+        self.home.incoming.append(("@stranger:test", "@bot what frequency?"))        # not an operator: not for the assistant
+        self.home.incoming.append(("@op:test", "@bot what frequency?"))
         self.said(lambda s: "It is on 7.030." in s)
         self.assertEqual(len(model.requests), 2)
         path, auth, first = model.requests[0]
         self.assertEqual((path, auth, first["model"]), ("/v1/chat/completions", "Bearer k", "m"))
         self.assertEqual(first["tools"][0]["function"]["name"], "bash")
         self.assertIn("YOU NEVER TRANSMIT", first["messages"][0]["content"])
-        self.assertIn("@op:test (an operator) says in the room: what frequency?", first["messages"][-1]["content"])
+        self.assertIn("@op:test (an operator) says in the room: @bot what frequency?", first["messages"][-1]["content"])
         self.assertFalse(any("stranger" in m.get("content") or "" for m in first["messages"]))
         output = model.requests[1][2]["messages"][-1]
         self.assertEqual(output["role"], "tool")
@@ -909,6 +910,24 @@ class MatrixBridge(unittest.TestCase):
         self.assertTrue(any(x.startswith("$ echo no-tx") for x in self.home.said))     # the room saw the command
         self.assertEqual(self.fake.keyed, [])
         self.assertFalse(self.fake.transmitting)
+
+    def test_assistant_answers_only_an_operator_who_addresses_it(self):
+        model = FakeModel("one", "two", "three")
+        self.start(agent=model.settings())
+        for who, text in (("@op:test", "hello everyone"), ("@op:test", "the robot is neat"), ("@stranger:test", "@bot hi"),
+                          ("@stranger:test", "Radio bot: hi"), ("@op:test", "mail me at op@bot.example")):
+            self.home.incoming.append((who, text))
+        time.sleep(1.5)
+        self.assertEqual(model.requests, [])                    # none of that was for it, or went to the model
+        self.home.incoming.append(("@op:test", "@bot hi"))
+        self.said(lambda s: "one" in s)
+        self.home.incoming.append(("@op:test", "Radio bot: hi"))          # a mention as a chat program marks it
+        self.said(lambda s: "two" in s)
+        self.home.incoming.append(("@op:test", "hey @bot:test, hi"))
+        self.said(lambda s: "three" in s)
+        told = " ".join(m["content"] for m in model.requests[-1][2]["messages"] if m["role"] == "user")
+        self.assertNotIn("hello everyone", told)
+        self.assertNotIn("stranger", told)
 
     def test_assistant_hints_after_received_cw_without_a_shell(self):
         model = FakeModel(("bash", "touch pwned"), "Hint: `W1AW DE AI7XP K`\nThey called CQ.")
@@ -928,7 +947,7 @@ class MatrixBridge(unittest.TestCase):
         self.start(transmit=True, agent=model.settings())
         self.home.incoming.append(("@op:test", "!ok"))
         self.said(lambda s: any("no hint waiting" in x for x in s))
-        self.home.incoming.append(("@op:test", "what do I send to W1AW?"))
+        self.home.incoming.append(("@op:test", "@bot what do I send to W1AW?"))
         self.said(lambda s: any(x.startswith("Hint: `W1AW DE AI7XP K`") and x.endswith("!ok sends it as it is.") for x in s))
         self.assertEqual(self.fake.keyed, [])                   # a hint by itself sends nothing
         self.home.incoming.append(("@stranger:test", "!ok"))
@@ -939,7 +958,7 @@ class MatrixBridge(unittest.TestCase):
         self.assertEqual("".join(self.fake.keyed), "W1AW DE AI7XP K")
         self.home.incoming.append(("@op:test", "!ok"))          # one approval, one transmission
         self.said(lambda s: sum("no hint waiting" in x for x in s) == 2)
-        self.home.incoming.append(("@op:test", "and then?"))
+        self.home.incoming.append(("@op:test", "@bot and then?"))
         self.said(lambda s: any("<NAME>" in x for x in s))
         self.home.incoming.append(("@op:test", "!ok"))
         self.said(lambda s: any("has a blank to fill in" in x for x in s))
@@ -948,7 +967,7 @@ class MatrixBridge(unittest.TestCase):
     def test_ok_does_nothing_with_transmit_off(self):
         model = FakeModel("Hint: `W1AW DE AI7XP K`\nThey called CQ.")
         self.start(transmit=False, agent=model.settings())
-        self.home.incoming.append(("@op:test", "what do I send?"))
+        self.home.incoming.append(("@op:test", "@bot what do I send?"))
         self.said(lambda s: any(x.startswith("Hint: `W1AW DE AI7XP K`") for x in s))
         self.assertFalse(any("!ok sends it" in x for x in self.home.said))
         self.home.incoming.append(("@op:test", "!ok"))

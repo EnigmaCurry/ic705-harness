@@ -1,7 +1,7 @@
 """An assistant for the Matrix room, on any OpenAI-compatible chat API.
 
-It does two things. An operator's ordinary message in the room is a request to
-it: it can run shell commands in the harness's directory to read and change the
+It does two things. A message in the room from an operator that addresses it
+by its @ name is a request to it (nothing else said in the room reaches it): it can run shell commands in the harness's directory to read and change the
 radio, and it answers in the room. And when CW has been copied it offers a
 hint: what the other station meant, and what the operator might send back.
 
@@ -25,6 +25,7 @@ DEFAULTS = {
     "api_key": "",
     "model": "",
     "hints": True,              # offer a hint when CW has been copied
+    "mention": True,            # answers an operator only when addressed by its @ name
     "shell": True,              # may run commands for an operator
     "show_commands": True,      # say each command in the room as it is run
     "max_steps": 8,             # commands in one answer, at most
