@@ -41,12 +41,13 @@
   body:not([data-tab=scope]) .scope, body:not([data-tab=meter]) .meter, body:not([data-tab=knobs]) .knobs,
   body:not([data-tab=lamps]) .lamps, body:not([data-tab=presets]) .presets, body:not([data-tab=keyer]) .keyer,
   body:not([data-tab=copy]) .copy { display: none; }
+  .tabs { grid-template-columns: repeat(7, 1fr); } .tabs.nocw { grid-template-columns: repeat(5, 1fr); }
   .full { display: none !important; }            /* shown only where there is room for every panel */
 
   @media (orientation: landscape) {              /* compact, on its side */
     html { font-size: clamp(12px, min(1.8vw, 3.3vh), 20px); }
     .rack { grid-template: "top top" auto "main deck" minmax(0, 1fr) "tabs deck" auto / minmax(0, 5fr) minmax(0, 6fr); }
-    .tabs { grid-template-columns: repeat(4, 1fr) !important; }
+    .tabs { grid-template-columns: repeat(4, 1fr); } .tabs.nocw { grid-template-columns: repeat(5, 1fr); }
   }
 
   /* the arrangements that show every panel (these three conditions are repeated below, one at a time) */
@@ -101,7 +102,7 @@
                 linear-gradient(160deg, #ffffff10, transparent 35%); }
 
   /* tabs (compact) and page buttons */
-  .tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem; }
+  .tabs { display: grid; gap: .3rem; }
   .tab { font: inherit; font-size: .75rem; font-weight: 700; letter-spacing: .02em; min-width: 0; min-height: 44px; padding: 0; cursor: pointer;
     color: var(--dim); background: #0d1114; border: 1px solid var(--edge); border-radius: .4rem; }
   .tab[aria-selected=true] { color: var(--amber); border-color: #5a4212; background: #1d1608; }
@@ -670,11 +671,19 @@ $("scopebtn").onclick = () => post("/api/scope", {on: !scopeOn});
 // ---- tabs (small windows) and page buttons ----
 const TABS = [["scope", "SCOPE"], ["copy", "COPY"], ["keyer", "KEYER"], ["meter", "METER"], ["knobs", "LEVELS"], ["lamps", "FUNCS"], ["presets", "PRESET"]];
 $("tabs").innerHTML = TABS.map(([id, label]) => `<button class="tab" role="tab" data-tab="${id}">${label}</button>`).join("");
-function showTab(id) {
+const CW_TABS = ["copy", "keyer"];       // these exist only while the radio is in CW
+let chosenTab = "scope";
+function drawTabs() {                    // a chosen CW tab gives way to the scope in other modes, and comes back with CW
+  const cw = /^CW/.test(last.mode || ""), id = !cw && CW_TABS.includes(chosenTab) ? "scope" : chosenTab;
+  if ($("tabs").dataset.cw === String(cw) && document.body.dataset.tab === id) return;
+  $("tabs").dataset.cw = cw; $("tabs").classList.toggle("nocw", !cw);
   document.body.dataset.tab = id;
-  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.tab === id));
-  try { localStorage.setItem("rig-tab", id); } catch (e) { /* not remembered, then */ }
+  document.querySelectorAll(".tab").forEach(t => { t.hidden = !cw && CW_TABS.includes(t.dataset.tab); t.setAttribute("aria-selected", t.dataset.tab === id); });
   turnPages();
+}
+function showTab(id) {
+  chosenTab = id; drawTabs();
+  try { localStorage.setItem("rig-tab", id); } catch (e) { /* not remembered, then */ }
 }
 const PAGERS = [];
 function pager(panel, target) {          // target() is what the buttons page through now
@@ -845,7 +854,7 @@ function render(s) {
   onair.className = "onair " + (cw || online && s.tx ? "tx" : online ? "rx" : ""); onair.textContent = cw ? "■ STOP" : !online ? (sending ? "SIDETONE" : "STANDBY") : s.tx ? "ON AIR" : "RECEIVE";
   if (refusals != null && s.refused && s.refused.n !== refusals) { for (const k in wanted) delete wanted[k]; toast(s.refused.text); }
   refusals = s.refused ? s.refused.n : 0;
-  last = s;
+  last = s; drawTabs();
   const hz = shown("radio:freq", s.freq_hz); showFreq(hz); $("band").textContent = band(hz);
   $("mode").textContent = s.mode; $("fil").textContent = "FIL" + s.filter;
   $("f-data").classList.toggle("off", !s.data); $("f-split").classList.toggle("off", !s.split);
