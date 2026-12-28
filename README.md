@@ -552,7 +552,8 @@ bridge gains an assistant on any OpenAI-compatible chat API (`agent.py`):
 - **It gives hints.** When CW is received it suggests a reply, following the
   usual course of a contact and the Brass Knuckle Gang's Bylaw II (it writes
   `R R` for the proper Roger and keeps count of whether one has been sent):
-  ``Hint: `W7XYZ DE AI7XP R R UR 579 ...` `` and a line saying why. Put your
+  ``Hint: `W7XYZ DE AI7XP R R UR 579 ...` `` and a line saying why. When the copy
+  is too little to answer, it posts nothing. Put your
   name, QTH and habits in `instructions` so it can fill them in.
 - **It says what was received in English**, in a line added to the "Received
   CW" message a moment later (`english = false` for not). It is the same text

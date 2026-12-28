@@ -424,6 +424,7 @@ class Bridge:
 
     def assistant(self):
         """Answer operators, and offer a hint when CW has been received."""
+        import agent
         while not self.stopping.is_set():
             try:
                 kind, who, text = self.asks.get(timeout=0.5)
@@ -443,6 +444,8 @@ class Bridge:
                         kind, who, text = self.asks.get()
                         told = f"Received CW{who}: `{text}`"
                     reply = self.agent.turn(told + "\nGive the operator a hint, or say " + "NONE.", shell=False)
+                    if reply and agent.declined(reply):
+                        reply = None
                     self.states["hints"] = None
             except Exception as e:      # the assistant is an extra: the bridge goes on without it
                 reply = f"The assistant could not answer: {e}" if kind == "chat" else None
@@ -451,6 +454,8 @@ class Bridge:
                     self.note("hints", str(e), f"The assistant could not give a hint: {e}")
             if reply:
                 found = re.search(r"Hint:\s*`([^`]+)`", reply)
+                if found and agent.declined(found.group(1)):    # told to an operator who asked: nothing for !ok to send
+                    found = self.hint = None
                 if found:       # show it as it will be sent, prosigns and ending included: that is what !ok approves
                     import ic705
                     hint = " ".join(found.group(1).split())

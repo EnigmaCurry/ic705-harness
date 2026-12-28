@@ -1917,6 +1917,29 @@ class MatrixBridge(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(matrix.IC705), "pwned")))
         self.assertFalse(any(x.startswith("$") for x in self.home.said))
 
+    def test_a_declined_hint_is_not_posted_and_cannot_be_sent(self):
+        model = FakeModel("Hint: `NONE`\nSingle stray O is too little to decode.", "Hint: `NONE`\nNothing to answer.")
+        script = os.path.join(self.tmp.name, "decoder.py")
+        with open(script, "w") as f:
+            f.write("import time\ntime.sleep(1)\nprint('O', flush=True)\ntime.sleep(60)\n")
+        self.start(transmit=True, decoder=f"{sys.executable} {script}", agent=model.settings())
+        self.said(lambda s: any("Received CW" in x for x in s) and model.requests)
+        time.sleep(1)
+        self.assertFalse(any("NONE" in x or "stray" in x for x in self.home.said))
+        self.home.incoming.append(("@op:test", "@bot what do I send?"))
+        self.said(lambda s: any("Nothing to answer." in x for x in s))
+        self.assertFalse(any("!ok sends it" in x for x in self.home.said))
+        self.home.incoming.append(("@op:test", "!ok"))
+        self.said(lambda s: any("no hint waiting" in x for x in s))
+        self.assertEqual(self.fake.keyed, [])
+
+    def test_what_counts_as_a_declined_hint(self):
+        import agent
+        for said in ("NONE", "NONE.", "None - only a stray O.", "Hint: NONE", "Hint: `NONE <BK>`\nToo little.", "Too little.\nHint: `NONE`"):
+            self.assertTrue(agent.declined(said), said)
+        for said in ("Hint: `W1AW DE AI7XP K`\nNone of it was clear.", "Hint: `AGN PSE`\nNONE", "NONEXISTENT"):
+            self.assertFalse(agent.declined(said), said)
+
     def test_ok_sends_the_hint_once_and_only_for_an_operator(self):
         model = FakeModel("Hint: `W1AW DE AI7XP K`\nThey called CQ.", "Hint: `W1AW DE AI7XP <NAME> K`\nGive your name.")
         self.start(transmit=True, agent=model.settings())
