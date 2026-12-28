@@ -623,7 +623,7 @@
       },
       {
        "title": "Prosigns",
-       "note": "Sent as one character, with no gap between the letters. In the box for sending, = is BT and + is AR. BK, KN and SK as words are sent this way; write the others as <AS> and <HH>.",
+       "note": "Sent as one character, with no gap between the letters. In the box for sending, = is BT and + is AR. BK, KN and SK as words are sent this way, and AR at the end; write the others as <AS> and <HH>.",
        "kind": "morse",
        "columns": ["Sign", "Code", "Meaning"],
        "rows": [

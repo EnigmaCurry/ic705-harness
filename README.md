@@ -187,8 +187,10 @@ approve it with `!ok`, and `!tx` gets it in the bot's reply.
   mark. End the text with `_` if more is to come: nothing is added, and the `_`
   is not sent. `auto_end = false` under `[cw]` in `ic705.toml` switches it off.
 - **`BK`, `KN` and `SK` are sent as prosigns**: one character, no gap between the
-  letters. Others can be written `<AR>`, `<AS>`, `<BT>` and `<HH>`. `AR` without
-  the brackets is two letters, as in Arkansas.
+  letters. So is `AR` at the end of the text, shown as `+`. Anywhere
+  else `AR` is two letters, as in Arkansas (to end with the state, write
+  `AR BK`). `<AR>` is always the prosign; `<AS>`, `<BT>`
+  and `<HH>` can be written so too.
 - **A note if you do not identify**: when your call sign is not in the text and
   was not sent in the last 10 minutes, or the text has `SK` in it. It is only a note:
   the message is sent. `QRL?` by itself gets none.

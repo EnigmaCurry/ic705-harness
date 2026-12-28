@@ -5,7 +5,7 @@ everything that sends (the command line, the rig page, the Matrix bridge).
 A message that does not hand over gets an ending: K after our own call sign,
 BK after anything else. `_` at the end means more is to come: nothing is added.
 BK, KN and SK, as words, are sent as prosigns: one character, no gap between
-the letters. Any prosign can be written <LIKE THIS>: <AR>, <AS>, <BT>, <HH>.
+the letters. So is AR at the very end; before that it is letters, as in Arkansas. Any prosign can be written <LIKE THIS>: <AR>, <AS>, <BT>, <HH>.
 """
 import re
 import time
@@ -14,7 +14,7 @@ import copylog
 
 PROSIGNS = {"<BK>": "-...-.-", "<KN>": "-.--.", "<SK>": "...-.-", "<AS>": ".-...", "<HH>": "........"}
 SAME = {"<AR>": "+", "<BT>": "="}           # prosigns that are also a character of the keyer's
-# Written as plain words they are prosigns too. Not AR and AS: Arkansas, and a word.
+# Written as plain words they are prosigns too. Not AS, a word, and AR only at the very end: before that it is Arkansas.
 WORDS = {"BK": "<BK>", "KN": "<KN>", "SK": "<SK>"}
 # What a message can end with and need nothing more. (Neither does one that ends with a question mark.)
 ENDINGS = {"K", "CL", "+", "R~", "73", "TU", "EE", "QRL", "QRZ", "<BK>", "<KN>", "<SK>", "<AS>"}
@@ -31,6 +31,8 @@ def prepare(text, call="", auto_end=True):
     text = " ".join(text.upper().split())
     more = text.endswith("_")
     words = [SAME.get(w) or WORDS.get(w, w) for w in text.removesuffix("_").split()]
+    if words and not more and words[-1] == "AR":
+        words[-1] = SAME["<AR>"]
     if not words or more or not auto_end:
         return " ".join(words), None
     last = words[-1]

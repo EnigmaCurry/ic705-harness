@@ -537,7 +537,10 @@ class Harness(unittest.TestCase):
                 ("cq de n0call", "CQ DE N0CALL K", "K"), ("cq de n0call/p", "CQ DE N0CALL/P K", "K"),
                 ("ur 599 in ut", "UR 599 IN UT <BK>", "<BK>"), ("n0call de w1aw", "N0CALL DE W1AW <BK>", "<BK>"),
                 ("tu 73 sk", "TU 73 <SK>", None), ("w1aw de n0call kn", "W1AW DE N0CALL <KN>", None),
-                ("bk ur 599 bk", "<BK> UR 599 <BK>", None), ("ur 599 ar", "UR 599 AR <BK>", "<BK>"),      # Arkansas
+                ("bk ur 599 bk", "<BK> UR 599 <BK>", None), ("ur 599 ar", "UR 599 +", None),
+                ("qth ar bk", "QTH AR <BK>", None), ("ur 599 in ar hr", "UR 599 IN AR HR <BK>", "<BK>"),      # Arkansas
+                ("ar", "+", None), ("de n0call test ar", "DE N0CALL TEST +", None),                       # end of message
+                ("test ar_", "TEST AR", None),
                 ("ur 599 <ar>", "UR 599 +", None), ("a <bt> b k", "A = B K", None), ("<as>", "<AS>", None),
                 ("agn?", "AGN?", None), ("qrz", "QRZ", None), ("73 e e", "73 E E", None), ("r r", "R R", None), ("r~", "R~", None),
                 ("name is_", "NAME IS", None), ("name is _", "NAME IS", None), ("_", "", None), ("", "", None)):
