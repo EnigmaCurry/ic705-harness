@@ -168,7 +168,7 @@
     #freq { flex: none; aspect-ratio: 690 / 150; max-height: 24vh; }
   }
   .seg { fill: #161006; }
-  .seg.on { fill: var(--amber); filter: drop-shadow(0 0 5px #ffb43acc); }
+  .seg.on { fill: var(--amber); filter: url(#glow); }      /* not drop-shadow(): WebKit has it only for a whole svg */
   .offline #freq .seg.on { fill: #6b5a3a; filter: none; }
   .sub { display: flex; justify-content: space-between; color: var(--dim); font-size: .8rem; letter-spacing: .1em; white-space: nowrap; }
 
@@ -508,6 +508,8 @@
 <script>
 const $ = id => document.getElementById(id);
 // {{cwmarks.js}}
+// Text on what can be pressed goes in only when it is new: WebKit (Safari, rigpop) drops the click if it is replaced during the press.
+const label = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const post = (url, body) => fetch(url, {method: "POST", headers: {"Content-Type": "application/json", "X-Rig": "1"}, body: JSON.stringify(body)});
 
 // ---- seven-segment frequency display ----
@@ -534,6 +536,7 @@ const SLOTS = [];
     for (const up of [1, -1]) html += `<rect class="hit" x="${x - 11}" y="${up > 0 ? 0 : 75}" width="${w}" height="75" data-by="${up * step}"/>`;
     x += w; step /= 10;
   }
+  html += `<filter id="glow" x="-1.5" y="-1.5" width="4" height="4" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#ffb43a" flood-opacity=".8"/></filter>`;
   svg.innerHTML = html;
   svg.querySelectorAll(".digit").forEach(g => SLOTS.push(g));
 })();
@@ -731,7 +734,7 @@ document.querySelectorAll(".lampgrid .ctl").forEach(el => el.onclick = () => {
 });
 function lamp(id, on, note = "", color = "") {
   const el = $("l-" + id); el.classList.toggle("lit", !!on);
-  el.querySelector(".led").className = "led" + (on ? " on " + color : ""); el.querySelector("em").textContent = note;
+  el.querySelector(".led").className = "led" + (on ? " on " + color : ""); label(el.querySelector("em"), note);
 }
 
 // ---- scope ----
@@ -1079,7 +1082,7 @@ let previewing = false;
 function disarm() {
   if (previewing) { previewing = false; sentNote("", false); }
   clearTimeout(sendArmed); sendArmed = null;
-  for (const b of boxes) { b.go.classList.remove("arm"); if (!sending) b.go.textContent = "TRANSMIT"; }
+  for (const b of boxes) { b.go.classList.remove("arm"); if (!sending) label(b.go, "TRANSMIT"); }
 }
 const stopSending = () => post("/api/cw/stop", {}).catch(() => toast("STOP DID NOT REACH THE SERVER. Stop at the radio."));
 function send(how) {
@@ -1114,7 +1117,7 @@ function showSending(s) {
   const job = s.sending; sending = !!(job && job.running);
   for (const b of boxes) {
     b.go.classList.toggle("stop", sending); b.input.disabled = b.tone.disabled = b.clear.disabled = sending;
-    if (sending) b.go.textContent = "STOP"; else if (!sendArmed) b.go.textContent = "TRANSMIT";
+    if (sending) label(b.go, "STOP"); else if (!sendArmed) label(b.go, "TRANSMIT");
   }
   const now = job ? job.n + ":" + job.running : "none"; if (now === sentSeen) return;
   const first = sentSeen === null; sentSeen = now;
@@ -1478,7 +1481,7 @@ function render(s) {
   const hz = shown("radio:freq", s.freq_hz); showFreq(hz); $("band").textContent = band(hz);
   if (band(hz) !== refBand) { refBand = band(hz); drawRefs(); }
   if (hz !== refHz) { refHz = hz; REFS.forEach(runTools); }
-  $("mode").textContent = s.mode; $("fil").textContent = "FIL" + s.filter;
+  label($("mode"), s.mode); label($("fil"), "FIL" + s.filter);
   $("f-data").classList.toggle("off", !s.data); $("f-split").classList.toggle("off", !s.split);
   $("f-sql").classList.toggle("off", !s.sql_open); $("f-ovf").classList.toggle("off", !s.ovf); $("f-ovf").classList.toggle("warn", !!s.ovf);
   const mem = s.memory ? `<small>${esc(s.memory.ch)}</small>${esc(s.memory.name)}` : "CH ▾";

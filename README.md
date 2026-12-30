@@ -270,6 +270,9 @@ to resize it; ROTATE turns it on its side, DIM leaves only the frame on black
 (no corners to drag, faint text above it), and FULL SIZE goes back. The browser
 remembers the size and DIM.
 
+On a Sway desktop, `rigpop` in [sway-home](https://github.com/EnigmaCurry/sway-home)
+(`home-manager/pkgs/rigpop`) shows the page at such a size as a dropdown from waybar.
+
 **CW DECODER** shows what [the decoder](#the-cw-decoder) copied, the newest
 at the bottom (scroll up to read back, and it stays there while more comes in):
 RX for a station heard, TX for our own sending, TONE for sidetone that
